@@ -5,7 +5,7 @@ from datetime import datetime
 
 app = Flask(__name__)
 BOT_TOKEN = os.environ.get("BOT_TOKEN", "")
-CHAT_ID = os.environ.get("CHAT_ID", "")
+CHAT_IDS = [c.strip() for c in os.environ.get("CHAT_ID", "").split(",") if c.strip()]
 
 members = {}
 msg_count = 0
@@ -21,6 +21,10 @@ def send_msg(chat_id, text, reply_to=None):
     if reply_to: data["reply_to_message_id"] = reply_to
     try: requests.post(url, json=data, timeout=10)
     except: pass
+
+def send_to_all(text):
+    for cid in CHAT_IDS:
+        send_msg(cid, text)
 
 def send_photo(chat_id, photo_url, caption, reply_to=None):
     url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendPhoto"
@@ -90,25 +94,28 @@ def plan_loop():
             now = datetime.now()
             key = f"{now.date()}-{now.hour}"
             if now.hour == 10 and now.minute == 0 and f"{key}-m" not in sent_today:
-                send_msg(CHAT_ID, "صباح الخير يا عائلة محبي 👑\nشلونكم اليوم؟ منو خسران البارحة؟ ومنو ربحان؟\nاحكولي، انا اسمعكم، كل واحد فيكم غالي علي")
+                send_to_all("صباح الخير يا عائلة محبي 👑\nشلونكم اليوم؟ منو خسران البارحة؟ ومنو ربحان؟\nاحكولي، انا اسمعكم، كل واحد فيكم غالي علي")
                 sent_today.add(f"{key}-m")
             if now.hour == 16 and now.minute == 0 and f"{key}-game" not in sent_today:
                 pz = random.choice(PUZZLES)
-                puzzle_active[CHAT_ID] = pz
-                send_msg(CHAT_ID, pz["q"] + "\n\nيلا يا عائلة، منو يعرف الجواب؟ اول واحد يحلها يصير بطل اليوم 🔥")
+                for cid in CHAT_IDS:
+                    puzzle_active[cid] = pz
+                send_to_all(pz["q"] + "\n\nيلا يا عائلة، منو يعرف الجواب؟ اول واحد يحلها يصير بطل اليوم 🔥")
                 sent_today.add(f"{key}-game")
             if now.hour == 18 and now.minute == 0 and f"{key}-fast" not in sent_today:
                 w = random.choice(FAST_WORDS)
-                fast_active[CHAT_ID] = w
-                send_msg(CHAT_ID, f"منو اسرع ⚡🔥\nاول واحد يكتب `{w}` يفوز!\nيلا بسرعة، لا تنامون")
+                for cid in CHAT_IDS:
+                    fast_active[cid] = w
+                send_to_all(f"منو اسرع ⚡🔥\nاول واحد يكتب `{w}` يفوز!\nيلا بسرعة، لا تنامون")
                 sent_today.add(f"{key}-fast")
             if now.hour == 20 and now.minute == 0 and f"{key}-ch" not in sent_today:
                 ch = random.choice(CHALLENGES)
-                challenge_active[CHAT_ID] = ch
-                send_msg(CHAT_ID, ch + "\n\nيلا يا عائلة، منو الاسرع؟")
+                for cid in CHAT_IDS:
+                    challenge_active[cid] = ch
+                send_to_all(ch + "\n\nيلا يا عائلة، منو الاسرع؟")
                 sent_today.add(f"{key}-ch")
             if now.hour == 23 and now.minute == 0 and f"{key}-n" not in sent_today:
-                send_msg(CHAT_ID, "تصبحون على خير يا عائلتي 👑\nباجر يوم جديد وصفقة جديدة، لا تزعلون من السوق\nاللي ربح مبروك، واللي خسر باجر نعوض")
+                send_to_all("تصبحون على خير يا عائلتي 👑\nباجر يوم جديد وصفقة جديدة، لا تزعلون من السوق\nاللي ربح مبروك، واللي خسر باجر نعوض")
                 sent_today.add(f"{key}-n")
         except: pass
         time.sleep(50)
