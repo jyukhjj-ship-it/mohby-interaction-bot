@@ -74,15 +74,16 @@ def xo_check(b):
     if " " not in b: return "تعادل"
     return None
 SWEET_LONG = [
-    "@{u} اسمعني زين 👑\nانت مو مجرد عضو دخل القروب وطلع\nانت صرت جزء من عائلة محبي، والعائلة ما تترك عيالها\nانا اشوفك كل يوم تتابع وتتفاعل، وهذا الشي مو الكل يسويه\nانت عندك صبر وعندك قلب قوي، واللي عنده هالصفتين بالسوق، بالنهاية يربح\nخلك معي، لا تروح بعيد، لان الصفقة الجاية انا مجهزها لك انت بالذات",
-    "@{u} والله من تدخل القروب ينور 🔥\nتدري ليش؟ لانك من الناس القليلين اللي فعلا يحبون يتعلمون، مو بس يبون فلوس سريعة\nانا احترم هالشي فيك، ومحبي بنفسه يحترمك\nخلك قريب مني، اي سؤال عندك اسألني، انا هنا عشانك انت، مو عشان احد ثاني\nعائلتك كلها تحبك، وانا اولهم",
-    "@{u} انت تدري شنو اللي يميزك عن الكل؟\nانك ما تستسلم\nكثير ناس خسروا صفقة وطلعوا من القروب وراحوا\nبس انت بقيت، وتقاوم، وتسأل، وتتعلم\nهذا هو البطل الحقيقي، مو اللي يربح مرة وحدة\nانت بطل محبي، وانا واثق فيك اكثر ما انت واثق بنفسك\nاستمر، وانا معك خطوة بخطوة",
-    "@{u} يا اخوي، يا حبيبي، يا عائلتي 👑\nانا بقول لك شي من قلبي\nالقروب بدونك ناقص، صدقني\nلما تغيب يوم، انا احس ان في شي ناقص، واعضاء القروب يسألون عنك\nانت صرت روح القروب، مو مجرد اسم\nلا تبعد، خلك معنا، الصفقات الجاية كلها لك، وانا ما انزل صفقة الا وانا افكر فيك انت اول واحد",
-    "@{u} شوف، انا بكون صريح معك\nالسوق صعب، والكل يعرف هالشي\nبس انت عندك ميزة ما عند غيرك، عندك عائلة وراك\nعائلة محبي كلها معك، اذا خسرت نواسيك، واذا ربحت نحتفل فيك\nانت مو لحالك، انت معنا\nوهذا هو الفرق بينك وبين اللي برا، اللي برا لحالهم، وانت عندك عائلة\nفخلك مع عائلتك، لا تتركها",
+    "@{u} كفووو يا بطل 👑🔥",
+    "@{u} عاش، انت من عائلتي ❤️",
+    "@{u} احب روحك يا بطل 💪",
+    "@{u} والله انك اسطورة 👑",
+    "@{u} خلك معي، انت قوي 🔥",
+    "@{u} نورت يا بطل ✨",
 ]
-WIN_MSG = "@{u} مبروووووك 🔥🔥🔥\nشفت؟ قلت لك انت بطل\nهذي مو صدفة، هذي نتيجة صبرك معي ومع عائلة محبي\nانت اليوم ربحت، وباجر بتربح اكثر، لانك صرت تفهم السوق صح\nيلا يا عائلة، باركوا لـ @{u}، هو اليوم بطلنا"
-LOSS_MSG = "@{u} لا تضوج حبيبي، اسمعني\nالخسارة ما تعني انك فاشل، الخسارة تعني انك قاعد تتعلم\nكل الابطال اللي بالقروب خسروا قبلك، وانا اولهم\nبس الفرق انهم ما تركوا القروب، بقوا معي، واليوم هم يربحون\nانت من عائلتي، وانا ما اترك عائلتي\nالصفقة الجاية انا انزلها لك انت بالذات، وبتعوض كل شي، وعد مني 👑"
-JOIN_MSG = "@{u} هلا والله 👑\nنورت عائلة محبي، نورت بيتك الثاني\nانت الحين مو غريب، انت صرت واحد منا\nرتبتك الحين: عضو عائلة 🌱\nاذا بقيت معنا 7 ايام، اصعدك محارب محبي ⚔️\nواذا بقيت 30 يوم، اصير انا بنفسي ابارك لك واقول لك انت بطل محبي 🔥"
+WIN_MSG = "@{u} مبروووك 🔥👑\nانت بطل، تستاهل!"
+LOSS_MSG = "@{u} لا تضوج حبيبي ❤️\nالخسارة تعلم، والجاية بتعوض 👑"
+JOIN_MSG = "@{u} هلا والله 👑\nنورت عائلة محبي ❤️\nرتبتك: عضو عائلة 🌱"
 def get_rank(cnt):
     if cnt >= 100: return "أسطورة محبي 👑"
     if cnt >= 30: return "بطل محبي 🔥"
@@ -94,19 +95,19 @@ def plan_loop():
             now = datetime.now()
             key = f"{now.date()}-{now.hour}"
             if now.hour == 10 and now.minute == 0 and f"{key}-m" not in sent_today:
-                send_to_all("صباح الخير يا عائلة محبي 👑\nشلونكم اليوم؟ منو خسران البارحة؟ ومنو ربحان؟\nاحكولي، انا اسمعكم، كل واحد فيكم غالي علي")
+                send_to_all("صباح الخير يا عائلة محبي 👑\nشلونكم اليوم؟ منو خسران البارحة؟ ومنو ربحان؟")
                 sent_today.add(f"{key}-m")
             if now.hour == 16 and now.minute == 0 and f"{key}-game" not in sent_today:
                 pz = random.choice(PUZZLES)
                 for cid in CHAT_IDS:
                     puzzle_active[cid] = pz
-                send_to_all(pz["q"] + "\n\nيلا يا عائلة، منو يعرف الجواب؟ اول واحد يحلها يصير بطل اليوم 🔥")
+                send_to_all(pz["q"] + "\n\nيلا يا عائلة، منو يعرف الجواب؟ 🔥")
                 sent_today.add(f"{key}-game")
             if now.hour == 18 and now.minute == 0 and f"{key}-fast" not in sent_today:
                 w = random.choice(FAST_WORDS)
                 for cid in CHAT_IDS:
                     fast_active[cid] = w
-                send_to_all(f"منو اسرع ⚡🔥\nاول واحد يكتب `{w}` يفوز!\nيلا بسرعة، لا تنامون")
+                send_to_all(f"منو اسرع ⚡🔥\nاول واحد يكتب `{w}` يفوز!")
                 sent_today.add(f"{key}-fast")
             if now.hour == 20 and now.minute == 0 and f"{key}-ch" not in sent_today:
                 ch = random.choice(CHALLENGES)
@@ -115,7 +116,7 @@ def plan_loop():
                 send_to_all(ch + "\n\nيلا يا عائلة، منو الاسرع؟")
                 sent_today.add(f"{key}-ch")
             if now.hour == 23 and now.minute == 0 and f"{key}-n" not in sent_today:
-                send_to_all("تصبحون على خير يا عائلتي 👑\nباجر يوم جديد وصفقة جديدة، لا تزعلون من السوق\nاللي ربح مبروك، واللي خسر باجر نعوض")
+                send_to_all("تصبحون على خير يا عائلتي 👑\nباجر يوم جديد وصفقة جديدة ❤️")
                 sent_today.add(f"{key}-n")
         except: pass
         time.sleep(50)
@@ -154,18 +155,18 @@ def webhook():
             send_msg(chat_id, ch + "\n\nيلا يا عائلة، منو الاسرع؟", reply_to=msg_id)
             return "ok", 200
         if chat_id in fast_active and text == fast_active[chat_id]:
-            send_msg(chat_id, f"اسرع واحد 👑⚡\n@{username} انت الاسرع، انت بطل السرعة!\nكفووو، محبي يفتخر فيك 🔥", reply_to=msg_id)
+            send_msg(chat_id, f"اسرع واحد 👑⚡\n@{username} انت الاسرع! كفووو 🔥", reply_to=msg_id)
             del fast_active[chat_id]
             return "ok", 200
         if chat_id in challenge_active:
             if "انا بطل محبي" in text or "احب عائلة محبي" in text or "🔥🔥🔥" in text or "تم دخلت مع محبي" in text or "انا اسطورة" in text:
-                send_msg(chat_id, f"فاز بالتحدي 🔥👑\n@{username} انت بطل التحدي اليوم!\nيلا يا عائلة، باركوا له", reply_to=msg_id)
+                send_msg(chat_id, f"فاز بالتحدي 🔥👑\n@{username} انت بطل التحدي اليوم!", reply_to=msg_id)
                 del challenge_active[chat_id]
                 return "ok", 200
         if chat_id in puzzle_active:
             pz = puzzle_active[chat_id]
             if any(a in low for a in [x.lower() for x in pz["a"]]):
-                send_msg(chat_id, f"صحححح 👑🔥🔥\n@{username} انت بطل اليوم!\nحليت حزورة محبي، انت ذكي", reply_to=msg_id)
+                send_msg(chat_id, f"صحححح 👑🔥\n@{username} انت بطل اليوم!", reply_to=msg_id)
                 del puzzle_active[chat_id]
                 return "ok", 200
         if chat_id in games and text.isdigit() and 1 <= int(text) <= 9:
@@ -191,15 +192,22 @@ def webhook():
         members[username]["count"] += 1
         cnt = members[username]["count"]
         msg_count += 1
+        # كلمات مهمة - يرد عليها على طول
         if "دخلت" in text or text.strip() == "تم" or "معك" in text:
-            reply = f"@{username} كفووو 🔥🔥\nانت دايم معي، مو مثل الباقي بس يتفرجون\nيلا يا عائلة، منو بعد دخل مع محبي؟"
+            reply = f"@{username} كفووو 🔥\nانت دايم معي 👑"
+            send_msg(chat_id, reply, reply_to=msg_id)
+            return "ok", 200
         elif "خسرت" in text or "خسران" in text:
-            reply = LOSS_MSG.format(u=username)
+            send_msg(chat_id, LOSS_MSG.format(u=username), reply_to=msg_id)
+            return "ok", 200
         elif "ربحت" in text or "ربح" in text:
-            reply = WIN_MSG.format(u=username)
-        else:
-            reply = random.choice(SWEET_LONG).format(u=username)
-        if msg_count % 30 == 0:
+            send_msg(chat_id, WIN_MSG.format(u=username), reply_to=msg_id)
+            return "ok", 200
+        # باقي الرسايل العادية - يرد كل 8 رسايل بس
+        if msg_count % 8 != 0:
+            return "ok", 200
+        reply = random.choice(SWEET_LONG).format(u=username)
+        if msg_count % 40 == 0:
             idx = random.randint(0, len(PHOTOS)-1)
             send_photo(chat_id, PHOTOS[idx], CAPTIONS[idx] + "\n\n" + reply, reply_to=msg_id)
         else:
