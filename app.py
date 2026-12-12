@@ -1,7 +1,7 @@
 import os, random, threading, time
 from flask import Flask, request
 import requests
-from datetime import datetime
+from datetime import datetime, timedelta
 
 app = Flask(__name__)
 BOT_TOKEN = os.environ.get("BOT_TOKEN", "")
@@ -16,7 +16,6 @@ fast_active = {}
 challenge_active = {}
 quiz_active = {}
 
-# ===== اذكار وصلاة - بدون تكرار =====
 azkar_index = 0
 salawat_index = 0
 
@@ -284,24 +283,23 @@ def get_rank(cnt):
     if cnt >= 7: return "محارب محبي ⚔️"
     return "عضو عائلة 🌱"
 
-last_azkar_time = 0
-azkar_or_salawat = True
-
 def plan_loop():
-    global last_azkar_time, azkar_or_salawat
     while True:
         try:
-            now = datetime.now()
+            # وقت السعودية = UTC + 3
+            now = datetime.utcnow() + timedelta(hours=3)
             key = f"{now.date()}-{now.hour}"
-            current = time.time()
-            # ===== تيست كل دقيقة - بعد التيست غير 60 الى 3600 =====
-            if current - last_azkar_time >= 60:
-                if azkar_or_salawat:
-                    send_to_all(get_next_azkar())
-                else:
-                    send_to_all(get_next_salawat())
-                azkar_or_salawat = not azkar_or_salawat
-                last_azkar_time = current
+            # ===== اذكار وصلاة على راس الساعة بتوقيت السعودية =====
+            # ساعة فردية 7,9,11 = اذكار الله
+            # ساعة زوجية 8,10,12 = صلوا على محمد
+            if now.minute == 0:
+                akey = f"{now.date()}-{now.hour}-azkar"
+                if akey not in sent_today:
+                    if now.hour % 2 == 1:
+                        send_to_all(get_next_azkar())
+                    else:
+                        send_to_all(get_next_salawat())
+                    sent_today.add(akey)
             if now.hour == 10 and now.minute == 0 and f"{key}-m" not in sent_today:
                 send_to_all("صباح الخير يا عائلة محبي 👑\nشلونكم اليوم؟ منو خسران البارحة؟ ومنو ربحان؟")
                 sent_today.add(f"{key}-m")
