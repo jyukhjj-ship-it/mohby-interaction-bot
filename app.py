@@ -12,6 +12,7 @@ VOICE_URL = "https://ia801406.us.archive.org/12/items/002_20221103_202211/056.mp
 
 members = {}
 msg_count = 0
+next_sweet = random.randint(45, 80)
 sent_today = set()
 games = {}
 puzzle_active = {}
@@ -21,11 +22,9 @@ quiz_active = {}
 daily_active = {}
 
 # ===== توقع الافتتاح GOLD 👑 - المتفق عليه =====
-# توقع: الاحد-الخميس 11 بالليل مكة
-# نتيجة: بعد الافتتاح بـ 60 ثانية - شتوي 2:01 / صيفي 1:01 مكة توماتيك
-gold_pred = {}  # chat_id -> {price, preds: {user_id: {choice, display}}}
-gold_pred_active = {}  # chat_id -> True
-weekly_points = {}  # chat_id -> {user_id: {points, display}}
+gold_pred = {}
+gold_pred_active = {}
+weekly_points = {}
 
 azkar_index = 0
 salawat_index = 0
@@ -60,7 +59,6 @@ DUA_RIZQ = [
     "🤲 دعاء الرزق يا عائلتي 👑\n\nيا رزاق يا كريم، ارزق عائلتي كلها\nاللهم اجعلنا من الرابحين دنيا وآخرة\nقولوا آمين ❤️",
 ]
 
-# ===== سؤال محبي - الساعة 4 كل يوم =====
 DAILY_QUESTIONS = {
     5: {
         "q": "سؤال محبي اليوم 👑\n\nتخيل صحيت ولقيت بحسابك 1000 دولار ربح من صفقة وحدة، وش اول شي بتسويه؟\n\nأ) بسحبها\nب) بدخل صفقة اكبر\nج) بعطي اهلي منها\nد) بخليها واكمل\n\nاكتب حرفك، وعلمنا ليش اخترته؟",
@@ -157,7 +155,6 @@ def send_to_all(text):
     for cid in CHAT_IDS:
         send_msg(cid, text)
 
-# ===== دالة الفويس نوت - 7 دقايق كاملة =====
 def send_voice(chat_id, reply_to=None):
     url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendVoice"
     data = {
@@ -181,7 +178,6 @@ def send_photo(chat_id, photo_url, caption, reply_to=None):
     try: requests.post(url, json=data, timeout=15)
     except: pass
 
-# ===== سعر GOLD - تريدينج فيو نفس السعر =====
 def get_gold_price():
     try:
         r = requests.get("https://data-asg.goldprice.org/dbXRates/USD", timeout=8)
@@ -195,14 +191,10 @@ def get_gold_price():
 def fmt_price(p):
     return f"{p:,.2f}" if p else "؟"
 
-# ===== هل امريكا صيفي ولا شتوي؟ - توماتيك =====
-# امريكا صيفي: ثاني احد مارس -> اول احد نوفمبر
 def is_us_summer(d):
-    # ثاني احد مارس
     mar1 = date(d.year, 3, 1)
     first_sun_mar = mar1 + timedelta(days=(6 - mar1.weekday()) % 7)
     second_sun_mar = first_sun_mar + timedelta(days=7)
-    # اول احد نوفمبر
     nov1 = date(d.year, 11, 1)
     first_sun_nov = nov1 + timedelta(days=(6 - nov1.weekday()) % 7)
     return second_sun_mar <= d < first_sun_nov
@@ -213,7 +205,6 @@ def get_display(user):
         return f"@{uname}"
     return user.get("first_name", "صديقي")
 
-# ===== ارسال توقع الافتتاح =====
 def send_gold_prediction(chat_id):
     price = get_gold_price()
     gold_pred[chat_id] = {"price": price, "preds": {}}
@@ -222,7 +213,6 @@ def send_gold_prediction(chat_id):
     txt = f"توقع الافتتاح 👑\n\n{price_txt}\nتتوقع افتتاح بكرا صاعد ولا نازل؟\n\nاكتب: صاعد او نازل"
     send_msg(chat_id, txt)
 
-# ===== نتيجة الافتتاح + نقاط + بطل الاسبوع =====
 def resolve_gold(chat_id, is_friday):
     if chat_id not in gold_pred:
         return
@@ -251,8 +241,6 @@ def resolve_gold(chat_id, is_friday):
         result = "ثابت"
         emoji = "⚪"
         verb = "ثبت"
-
-    # الفايزين - الحساب بـ ID، العرض بالاسم
     winners_display = []
     if chat_id not in weekly_points:
         weekly_points[chat_id] = {}
@@ -263,7 +251,6 @@ def resolve_gold(chat_id, is_friday):
                 weekly_points[chat_id][uid] = {"points": 0, "display": v["display"]}
             weekly_points[chat_id][uid]["points"] += 1
             weekly_points[chat_id][uid]["display"] = v["display"]
-
     if result == "ثابت":
         msg = f"نتيجة توقع الافتتاح 👑\n\nالذهب كان {fmt_price(old_price)} وصار {fmt_price(now_price)}، يعني ثبت ⚪\nما فيه فايز هالمرة، الكل تعادل"
     elif winners_display:
@@ -274,8 +261,6 @@ def resolve_gold(chat_id, is_friday):
     del gold_pred[chat_id]
     if chat_id in gold_pred_active:
         del gold_pred_active[chat_id]
-
-    # بطل الاسبوع - الجمعة فقط، رسالة مفصولة لحالها
     if is_friday:
         time.sleep(2)
         send_weekly_champion(chat_id)
@@ -291,7 +276,6 @@ def send_weekly_champion(chat_id):
     top = sorted_pts[0][1]
     msg = f"بطل الاسبوع 👑🔥\n\n{chr(10).join(lines)}\n\n{top['display']} هو بطل الاسبوع، كفووو 🔥👑"
     send_msg(chat_id, msg)
-    # تصفير نقاط الاسبوع الجديد
     weekly_points[chat_id] = {}
 
 PHOTOS = [
@@ -528,14 +512,12 @@ def plan_loop():
                     elif now.hour == 21:
                         send_to_all(get_next_salawat())
                         sent_today.add(skey)
-            # ===== سؤال محبي الساعة 4:00 =====
             if now.hour == 16 and now.minute == 0 and f"{now.date()}-daily" not in sent_today:
                 dq = get_daily_question()
                 for cid in CHAT_IDS:
                     daily_active[cid] = dq
                 send_to_all(dq["q"] + "\n\nيلا يا عائلة، ابي اشوف اجوبتكم 🔥👑")
                 sent_today.add(f"{now.date()}-daily")
-            # ===== حزورة مفصولة الساعة 4:30 =====
             if now.hour == 16 and now.minute == 30 and f"{now.date()}-game" not in sent_today:
                 pz = random.choice(PUZZLES)
                 for cid in CHAT_IDS:
@@ -554,19 +536,16 @@ def plan_loop():
                     challenge_active[cid] = ch
                 send_to_all(ch + "\n\nيلا يا عائلة، منو الاسرع؟")
                 sent_today.add(f"{key}-ch")
-            # ===== توقع الافتتاح 11 بالليل - الاحد الى الخميس =====
             if now.hour == 23 and now.minute == 0 and f"{now.date()}-gold-pred" not in sent_today:
-                wd = now.weekday()  # 6=الاحد, 0=الاثنين, 1=الثلاثاء, 2=الاربعاء, 3=الخميس
+                wd = now.weekday()
                 if wd in [6,0,1,2,3]:
                     for cid in CHAT_IDS:
                         send_gold_prediction(cid)
                     sent_today.add(f"{now.date()}-gold-pred")
-            # ===== نتيجة الافتتاح بعد 60 ثانية - توماتيك شتوي/صيفي =====
-            # صيفي: 1:01 مكة - شتوي: 2:01 مكة
             summer = is_us_summer(now.date())
             is_result_time = (summer and now.hour == 1 and now.minute == 1) or ((not summer) and now.hour == 2 and now.minute == 1)
             if is_result_time and f"{now.date()}-gold-res" not in sent_today:
-                is_friday = (now.weekday() == 4)  # الجمعة
+                is_friday = (now.weekday() == 4)
                 for cid in CHAT_IDS:
                     resolve_gold(cid, is_friday)
                 sent_today.add(f"{now.date()}-gold-res")
@@ -579,7 +558,7 @@ threading.Thread(target=plan_loop, daemon=True).start()
 
 @app.route("/webhook", methods=["POST"])
 def webhook():
-    global msg_count
+    global msg_count, next_sweet
     data = request.get_json(force=True, silent=True) or {}
     if "message" in data:
         msg = data["message"]
@@ -591,13 +570,11 @@ def webhook():
         if "[ID:" in text: return "ok", 200
         username = user.get("username") or user.get("first_name", "صديقي")
         low = text.lower()
-        # ===== توقع الافتتاح - صاعد / نازل - حساب بـ ID =====
         if low in ["صاعد", "نازل"] and chat_id in gold_pred_active:
             uid = str(user.get("id"))
             display = get_display(user)
             if chat_id in gold_pred:
                 gold_pred[chat_id]["preds"][uid] = {"choice": low, "display": display}
-            # ما نرد على كل واحد، نسجل بس عشان ما نزعج القروب
             return "ok", 200
         if "اذكار" in low or "ذكر" in low or low == "/اذكار":
             send_msg(chat_id, get_next_azkar(), reply_to=msg_id)
@@ -639,7 +616,6 @@ def webhook():
             quiz_active[chat_id] = q
             send_msg(chat_id, q["q"] + "\n\nاكتب أ أو ب أو ج", reply_to=msg_id)
             return "ok", 200
-        # ===== رد سؤال محبي - يرد على كل واحد باسمه =====
         if chat_id in daily_active and low in ["أ", "ا", "ب", "ج", "د"]:
             dq = daily_active[chat_id]
             ans = "أ" if low == "ا" else low
@@ -703,8 +679,10 @@ def webhook():
         elif "ربحت" in text or "ربح" in text:
             send_msg(chat_id, WIN_MSG.format(u=username), reply_to=msg_id)
             return "ok", 200
-        if msg_count % 20 != 0:
+        # ===== الكلمة الحلوة - عشوائي بين 45 الى 80 رسالة =====
+        if msg_count < next_sweet:
             return "ok", 200
+        next_sweet = msg_count + random.randint(45, 80)
         reply = random.choice(SWEET_LONG).format(u=username)
         if msg_count % 100 == 0:
             idx = random.randint(0, len(PHOTOS)-1)
