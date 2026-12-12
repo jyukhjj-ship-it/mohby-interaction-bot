@@ -18,6 +18,7 @@ puzzle_active = {}
 fast_active = {}
 challenge_active = {}
 quiz_active = {}
+daily_active = {}
 
 azkar_index = 0
 salawat_index = 0
@@ -51,6 +52,74 @@ DUA_RIZQ = [
     "🤲 دعاء الرزق يا عائلتي 👑\n\nاللهم اني اسألك رزقاً واسعاً وقلباً مرتاحاً\nاللهم اجعل اليوم يوم ربح وبركة علينا كلنا\nقولوا آمين ❤️",
     "🤲 دعاء الرزق يا عائلتي 👑\n\nيا رزاق يا كريم، ارزق عائلتي كلها\nاللهم اجعلنا من الرابحين دنيا وآخرة\nقولوا آمين ❤️",
 ]
+
+# ===== سؤال محبي - الساعة 4 كل يوم =====
+DAILY_QUESTIONS = {
+    5: { # السبت
+        "q": "سؤال محبي اليوم 👑\n\nتخيل صحيت ولقيت بحسابك 1000 دولار ربح من صفقة وحدة، وش اول شي بتسويه؟\n\nأ) بسحبها\nب) بدخل صفقة اكبر\nج) بعطي اهلي منها\nد) بخليها واكمل\n\nاكتب حرفك، وعلمنا ليش اخترته؟",
+        "replies": {
+            "أ": "كفو، انت عاقل 👑 السحب حلو، افرح بفلوسك، تستاهل يا بطل",
+            "ب": "طماع 😂 بس احبك، دير بالك لا تخسرها، خلك هادي",
+            "ج": "الله يرزقك اضعافها، اللي يبر اهله ما يخسر ❤️",
+            "د": "صبرك قوي، انت مالك طويل، استمر",
+        }
+    },
+    6: { # الأحد
+        "q": "سؤال محبي اليوم 👑\n\nالذهب نزل 100 نقطة وانت داخل شراء، وش بتسوي؟\n\nأ) بصبر\nب) بطلع بخسارة\nج) بزيد الشراء\nد) بسكر الشارت وانام\n\nاكتب حرفك",
+        "replies": {
+            "أ": "كفو، الصبر هو اللي يجيب الربح",
+            "ب": "عادي، احيانا الطلعة الصح احسن من الخسارة الكبيرة",
+            "ج": "قلبك قوي 🔥 بس لا تتهور",
+            "د": "احسن شي سويته، النوم احسن من التوتر 😂",
+        }
+    },
+    0: { # الاثنين
+        "q": "سؤال محبي اليوم 👑\n\nمحبي قالك اليوم لا تدخل، بس انت تشوف فرصة حلوة، وش بتسوي؟\n\nأ) بسمع كلام محبي\nب) بدخل بلوت صغير\nج) بدخل واتحمل\nد) بنتظر بكرا\n\nاكتب حرفك",
+        "replies": {
+            "أ": "كفو، انت من عائلتي الصح 👑",
+            "ب": "ذكي، لا تخاطر واجد",
+            "ج": "انت عنيد 😂 الله يستر عليك",
+            "د": "العجلة مو زينة، بكرا فيه فرص احسن",
+        }
+    },
+    1: { # الثلاثاء
+        "q": "سؤال محبي اليوم 👑\n\nاذا عندك 100 دولار بس، تدخل فيها ولا تنتظر لين تجمع اكثر؟\n\nأ) بدخل فيها واتعلم\nب) بنتظر\nج) بجمع 500 بعدين ادخل\n\nاكتب حرفك",
+        "replies": {
+            "أ": "كفو، التعلم اهم من الفلوس",
+            "ب": "صبرك حلو، لا تستعجل",
+            "ج": "خطتك حلوة، جمع وادخل قوي",
+        }
+    },
+    2: { # الاربعاء
+        "q": "سؤال محبي اليوم 👑\n\nربحت 3 صفقات ورا بعض، وش بتسوي؟\n\nأ) بوقف واحمد ربي\nب) بكمل لين اخسر\nج) بكبر اللوت\n\nاكتب حرفك",
+        "replies": {
+            "أ": "هذا هو الصح، القناعة كنز 👑",
+            "ب": "لااا، لا تطمع، وقف وانت ربحان 😂",
+            "ج": "دير بالك، الطمع يضيع الربح",
+        }
+    },
+    3: { # الخميس
+        "q": "سؤال محبي اليوم 👑\n\nخسرت صفقة، وصديقك يقولك ادخل صفقة تعوض، وش بتسوي؟\n\nأ) ما ادخل، اهدى\nب) بدخل انتقام\nج) بسال محبي اول\n\nاكتب حرفك",
+        "replies": {
+            "أ": "كفو، هذا هو العقل",
+            "ب": "لااا، الانتقام يخسرك اكثر، اهدى حبي",
+            "ج": "هذا الصح، انا معاك دايم 👑",
+        }
+    },
+    4: { # الجمعة
+        "q": "سؤال محبي اليوم - الجمعة 👑\n\nاليوم جمعة والسوق مفتوح، وانت طول الاسبوع تداولت وتعبّت، وش بتسوي اليوم؟\n\nأ) براجع صفقاتي\nب) بنام وارتاح\nج) بتعلم شي جديد\nد) بسولف مع عائلة محبي ❤️\n\nيلا يا عائلة، وش قرارك اليوم؟",
+        "replies": {
+            "أ": "كفو، اللي يراجع يتعلم وما يكرر غلطه",
+            "ب": "تستاهل الراحة، جمعة مباركة ❤️",
+            "ج": "وحش، انت قاعد تتطور كل يوم",
+            "د": "هذا احلى جواب، العائلة تحبك ❤️👑",
+        }
+    },
+}
+
+def get_daily_question():
+    now = datetime.utcnow() + timedelta(hours=3)
+    return DAILY_QUESTIONS.get(now.weekday(), DAILY_QUESTIONS[5])
 
 def get_next_azkar():
     global azkar_index
@@ -318,14 +387,14 @@ def plan_loop():
     while True:
         try:
             now = datetime.utcnow() + timedelta(hours=3)
-            key = f"{now.date()}-{now.hour}"
+            key = f"{now.date()}-{now.hour}-{now.minute}"
             if now.minute == 0:
                 skey = f"{now.date()}-{now.hour}-zikr"
                 if skey not in sent_today:
                     if now.hour == 7:
                         send_to_all(get_next_dua())
                         time.sleep(2)
-                        send_voice_to_all() # دعاء + فويس 7 دقايق تحته
+                        send_voice_to_all()
                         sent_today.add(skey)
                     elif now.hour == 10:
                         send_to_all(get_next_azkar())
@@ -339,12 +408,20 @@ def plan_loop():
                     elif now.hour == 21:
                         send_to_all(get_next_salawat())
                         sent_today.add(skey)
-            if now.hour == 16 and now.minute == 0 and f"{key}-game" not in sent_today:
+            # ===== سؤال محبي الساعة 4:00 =====
+            if now.hour == 16 and now.minute == 0 and f"{now.date()}-daily" not in sent_today:
+                dq = get_daily_question()
+                for cid in CHAT_IDS:
+                    daily_active[cid] = dq
+                send_to_all(dq["q"] + "\n\nيلا يا عائلة، ابي اشوف اجوبتكم 🔥👑")
+                sent_today.add(f"{now.date()}-daily")
+            # ===== حزورة مفصولة الساعة 4:30 =====
+            if now.hour == 16 and now.minute == 30 and f"{now.date()}-game" not in sent_today:
                 pz = random.choice(PUZZLES)
                 for cid in CHAT_IDS:
                     puzzle_active[cid] = pz
                 send_to_all(pz["q"] + "\n\nيلا يا عائلة، منو يعرف الجواب؟ 🔥")
-                sent_today.add(f"{key}-game")
+                sent_today.add(f"{now.date()}-game")
             if now.hour == 18 and now.minute == 0 and f"{key}-fast" not in sent_today:
                 w = random.choice(FAST_WORDS)
                 for cid in CHAT_IDS:
@@ -408,11 +485,23 @@ def webhook():
             challenge_active[chat_id] = ch
             send_msg(chat_id, ch + "\n\nيلا يا عائلة، منو الاسرع؟", reply_to=msg_id)
             return "ok", 200
+        if low in ["سؤال محبي", "سؤال", "/سؤال"]:
+            dq = get_daily_question()
+            daily_active[chat_id] = dq
+            send_msg(chat_id, dq["q"], reply_to=msg_id)
+            return "ok", 200
         if low in ["اختبار", "اختبرني", "/اختبار", "تحليل", "درس"]:
             q = random.choice(QUIZ)
             quiz_active[chat_id] = q
             send_msg(chat_id, q["q"] + "\n\nاكتب أ أو ب أو ج", reply_to=msg_id)
             return "ok", 200
+        # ===== رد سؤال محبي - يرد على كل واحد باسمه =====
+        if chat_id in daily_active and low in ["أ", "ا", "ب", "ج", "د"]:
+            dq = daily_active[chat_id]
+            ans = "أ" if low == "ا" else low
+            if ans in dq["replies"]:
+                send_msg(chat_id, f"@{username} {dq['replies'][ans]}", reply_to=msg_id)
+                return "ok", 200
         if chat_id in quiz_active and low in ["أ", "ا", "ب", "ج"]:
             q = quiz_active[chat_id]
             ans = "أ" if low == "ا" else low
