@@ -7,6 +7,9 @@ app = Flask(__name__)
 BOT_TOKEN = os.environ.get("BOT_TOKEN", "")
 CHAT_IDS = [c.strip() for c in os.environ.get("CHAT_ID", "").split(",") if c.strip()]
 
+# ===== فويس نوت - سورة الواقعة كاملة 7 دقايق - اسلام صبحي =====
+VOICE_URL = "https://ia801406.us.archive.org/12/items/002_20221103_202211/056.mp3"
+
 members = {}
 msg_count = 0
 sent_today = set()
@@ -48,7 +51,6 @@ DUA_RIZQ = [
     "🤲 دعاء الرزق يا عائلتي 👑\n\nاللهم اني اسألك رزقاً واسعاً وقلباً مرتاحاً\nاللهم اجعل اليوم يوم ربح وبركة علينا كلنا\nقولوا آمين ❤️",
     "🤲 دعاء الرزق يا عائلتي 👑\n\nيا رزاق يا كريم، ارزق عائلتي كلها\nاللهم اجعلنا من الرابحين دنيا وآخرة\nقولوا آمين ❤️",
 ]
-# تم شيل shuffle عشان الترتيب يبقى ثابت نفس اللي فوق
 
 def get_next_azkar():
     global azkar_index
@@ -78,6 +80,23 @@ def send_msg(chat_id, text, reply_to=None):
 def send_to_all(text):
     for cid in CHAT_IDS:
         send_msg(cid, text)
+
+# ===== دالة الفويس نوت - 7 دقايق كاملة =====
+def send_voice(chat_id, reply_to=None):
+    url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendVoice"
+    data = {
+        "chat_id": chat_id,
+        "voice": VOICE_URL,
+        "caption": "🎙️ سورة الواقعة كاملة - اسلام صبحي 🤲👑\nاسمعها وابدأ يومك برزق وبركة"
+    }
+    if reply_to: data["reply_to_message_id"] = reply_to
+    try: requests.post(url, json=data, timeout=30)
+    except: pass
+
+def send_voice_to_all():
+    for cid in CHAT_IDS:
+        send_voice(cid)
+        time.sleep(1)
 
 def send_photo(chat_id, photo_url, caption, reply_to=None):
     url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendPhoto"
@@ -298,20 +317,15 @@ def get_rank(cnt):
 def plan_loop():
     while True:
         try:
-            # وقت السعودية = UTC + 3
             now = datetime.utcnow() + timedelta(hours=3)
             key = f"{now.date()}-{now.hour}"
-            # ===== جدول الذكر الجديد - 5 مرات باليوم فقط =====
-            # 7 = دعاء الرزق
-            # 10 = اذكار الله
-            # 13 = صلوا على محمد
-            # 17 = اذكار الله
-            # 21 = صلوا على محمد
             if now.minute == 0:
                 skey = f"{now.date()}-{now.hour}-zikr"
                 if skey not in sent_today:
                     if now.hour == 7:
                         send_to_all(get_next_dua())
+                        time.sleep(2)
+                        send_voice_to_all() # دعاء + فويس 7 دقايق تحته
                         sent_today.add(skey)
                     elif now.hour == 10:
                         send_to_all(get_next_azkar())
@@ -372,6 +386,8 @@ def webhook():
             return "ok", 200
         if "رزق" in low or "دعاء" in low:
             send_msg(chat_id, get_next_dua(), reply_to=msg_id)
+            time.sleep(1)
+            send_voice(chat_id, reply_to=msg_id)
             return "ok", 200
         if low in ["حزورة", "حزوره", "/حزورة", "لغز"] or "حزورة" in low:
             pz = random.choice(PUZZLES)
