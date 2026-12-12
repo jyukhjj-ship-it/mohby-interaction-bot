@@ -21,16 +21,16 @@ azkar_index = 0
 salawat_index = 0
 
 AZKAR = [
-    "🌿 ذكر الله 👑\n\nسبحان الله وبحمده، سبحان الله العظيم",
-    "🌿 ذكر الله 👑\n\nأستغفر الله العظيم وأتوب إليه",
-    "🌿 ذكر الله 👑\n\nلا إله إلا الله وحده لا شريك له، له الملك وله الحمد وهو على كل شيء قدير",
-    "🌿 ذكر الله 👑\n\nالحمدلله، سبحان الله، الله أكبر",
-    "🌿 ذكر الله 👑\n\nاللهم ارزقنا رزقاً حلالاً طيباً مباركاً فيه",
-    "🌿 ذكر الله 👑\n\nبسم الله الذي لا يضر مع اسمه شيء في الأرض ولا في السماء وهو السميع العليم",
-    "🌿 ذكر الله 👑\n\nلا حول ولا قوة إلا بالله",
-    "🌿 ذكر الله 👑\n\nحسبي الله لا إله إلا هو عليه توكلت وهو رب العرش العظيم",
-    "🌿 ذكر الله 👑\n\nيا حي يا قيوم برحمتك أستغيث",
-    "🌿 ذكر الله 👑\n\nاللهم إني أسألك علماً نافعاً ورزقاً طيباً وعملاً متقبلاً",
+    "🌿 اذكار الله 👑\n\nسبحان الله وبحمده، سبحان الله العظيم",
+    "🌿 اذكار الله 👑\n\nأستغفر الله العظيم وأتوب إليه",
+    "🌿 اذكار الله 👑\n\nلا إله إلا الله وحده لا شريك له، له الملك وله الحمد وهو على كل شيء قدير",
+    "🌿 اذكار الله 👑\n\nالحمدلله، سبحان الله، الله أكبر",
+    "🌿 اذكار الله 👑\n\nاللهم ارزقنا رزقاً حلالاً طيباً مباركاً فيه",
+    "🌿 اذكار الله 👑\n\nبسم الله الذي لا يضر مع اسمه شيء في الأرض ولا في السماء وهو السميع العليم",
+    "🌿 اذكار الله 👑\n\nلا حول ولا قوة إلا بالله",
+    "🌿 اذكار الله 👑\n\nحسبي الله لا إله إلا هو عليه توكلت وهو رب العرش العظيم",
+    "🌿 اذكار الله 👑\n\nيا حي يا قيوم برحمتك أستغيث",
+    "🌿 اذكار الله 👑\n\nاللهم إني أسألك علماً نافعاً ورزقاً طيباً وعملاً متقبلاً",
 ]
 SALAWAT = [
     "🤲 صلوا على محمد 👑\n\nاللهم صل وسلم على نبينا محمد",
@@ -284,21 +284,24 @@ def get_rank(cnt):
     if cnt >= 7: return "محارب محبي ⚔️"
     return "عضو عائلة 🌱"
 
+last_azkar_time = 0
+azkar_or_salawat = True
+
 def plan_loop():
+    global last_azkar_time, azkar_or_salawat
     while True:
         try:
             now = datetime.now()
             key = f"{now.date()}-{now.hour}"
-            # ===== اذكار وصلاة كل ساعة - ساعة ذكر وساعة صلاة =====
-            if now.minute == 0:
-                akey = f"{now.date()}-{now.hour}-azkar"
-                if akey not in sent_today:
-                    if now.hour % 2 == 0:
-                        send_to_all(get_next_azkar())
-                    else:
-                        send_to_all(get_next_salawat())
-                    sent_today.add(akey)
-            # ===== العاب =====
+            current = time.time()
+            # ===== تيست كل دقيقة - بعد التيست غير 60 الى 3600 =====
+            if current - last_azkar_time >= 60:
+                if azkar_or_salawat:
+                    send_to_all(get_next_azkar())
+                else:
+                    send_to_all(get_next_salawat())
+                azkar_or_salawat = not azkar_or_salawat
+                last_azkar_time = current
             if now.hour == 10 and now.minute == 0 and f"{key}-m" not in sent_today:
                 send_to_all("صباح الخير يا عائلة محبي 👑\nشلونكم اليوم؟ منو خسران البارحة؟ ومنو ربحان؟")
                 sent_today.add(f"{key}-m")
@@ -341,14 +344,14 @@ def webhook():
         if "[ID:" in text: return "ok", 200
         username = user.get("username") or user.get("first_name", "صديقي")
         low = text.lower()
-        # ===== اوامر اذكار وصلاة =====
-        if low in ["اذكار", "اذكار محبي", "ذكر", "/اذكار"]:
+        # ===== اوامر اذكار وصلاة - تفهم اي صيغة =====
+        if "اذكار" in low or "ذكر" in low or low == "/اذكار":
             send_msg(chat_id, get_next_azkar(), reply_to=msg_id)
             return "ok", 200
-        if low in ["صلوا", "صل على محمد", "صلاة", "محمد", "/صلوا"]:
+        if "صلو" in low or "صل على" in low or "صلاة" in low or "محمد" in low or low == "/صلوا":
             send_msg(chat_id, get_next_salawat(), reply_to=msg_id)
             return "ok", 200
-        if low in ["حزورة", "حزوره", "/حزورة", "لغز"]:
+        if low in ["حزورة", "حزوره", "/حزورة", "لغز"] or "حزورة" in low:
             pz = random.choice(PUZZLES)
             puzzle_active[chat_id] = pz
             send_msg(chat_id, pz["q"] + "\n\nيلا يا عائلة، منو يعرف؟", reply_to=msg_id)
