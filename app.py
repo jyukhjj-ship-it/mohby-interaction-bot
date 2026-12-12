@@ -1,7 +1,7 @@
 import os, random, threading, time
 from flask import Flask, request
 import requests
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, date
 
 app = Flask(__name__)
 BOT_TOKEN = os.environ.get("BOT_TOKEN", "")
@@ -19,6 +19,13 @@ fast_active = {}
 challenge_active = {}
 quiz_active = {}
 daily_active = {}
+
+# ===== توقع الافتتاح GOLD 👑 - المتفق عليه =====
+# توقع: الاحد-الخميس 11 بالليل مكة
+# نتيجة: بعد الافتتاح بـ 60 ثانية - شتوي 2:01 / صيفي 1:01 مكة توماتيك
+gold_pred = {}  # chat_id -> {price, preds: {user_id: {choice, display}}}
+gold_pred_active = {}  # chat_id -> True
+weekly_points = {}  # chat_id -> {user_id: {points, display}}
 
 azkar_index = 0
 salawat_index = 0
@@ -55,7 +62,7 @@ DUA_RIZQ = [
 
 # ===== سؤال محبي - الساعة 4 كل يوم =====
 DAILY_QUESTIONS = {
-    5: { # السبت
+    5: {
         "q": "سؤال محبي اليوم 👑\n\nتخيل صحيت ولقيت بحسابك 1000 دولار ربح من صفقة وحدة، وش اول شي بتسويه؟\n\nأ) بسحبها\nب) بدخل صفقة اكبر\nج) بعطي اهلي منها\nد) بخليها واكمل\n\nاكتب حرفك، وعلمنا ليش اخترته؟",
         "replies": {
             "أ": "كفو، انت عاقل 👑 السحب حلو، افرح بفلوسك، تستاهل يا بطل",
@@ -64,7 +71,7 @@ DAILY_QUESTIONS = {
             "د": "صبرك قوي، انت مالك طويل، استمر",
         }
     },
-    6: { # الأحد - معدل: أ = بصبر وبلتزم بالستوب
+    6: {
         "q": "سؤال محبي اليوم 👑\n\nالذهب نزل 100 نقطة وانت داخل شراء، وش بتسوي؟\n\nأ) بصبر وبلتزم بالستوب\nب) بطلع بخسارة\nج) بزيد الشراء\nد) بسكر الشارت وانام\n\nاكتب حرفك",
         "replies": {
             "أ": "كفووو، هذا هو الصح 👑 الصبر مع الستوب هو اللي يحمي حسابك، انت بطل",
@@ -73,7 +80,7 @@ DAILY_QUESTIONS = {
             "د": "احسن شي سويته، النوم احسن من التوتر 😂",
         }
     },
-    0: { # الاثنين
+    0: {
         "q": "سؤال محبي اليوم 👑\n\nمحبي قالك اليوم لا تدخل، بس انت تشوف فرصة حلوة، وش بتسوي؟\n\nأ) بسمع كلام محبي\nب) بدخل بلوت صغير\nج) بدخل واتحمل\nد) بنتظر بكرا\n\nاكتب حرفك",
         "replies": {
             "أ": "كفو، انت من عائلتي الصح 👑",
@@ -82,7 +89,7 @@ DAILY_QUESTIONS = {
             "د": "العجلة مو زينة، بكرا فيه فرص احسن",
         }
     },
-    1: { # الثلاثاء
+    1: {
         "q": "سؤال محبي اليوم 👑\n\nاذا عندك 100 دولار بس، تدخل فيها ولا تنتظر لين تجمع اكثر؟\n\nأ) بدخل فيها واتعلم\nب) بنتظر\nج) بجمع 500 بعدين ادخل\n\nاكتب حرفك",
         "replies": {
             "أ": "كفو، التعلم اهم من الفلوس",
@@ -90,7 +97,7 @@ DAILY_QUESTIONS = {
             "ج": "خطتك حلوة، جمع وادخل قوي",
         }
     },
-    2: { # الاربعاء
+    2: {
         "q": "سؤال محبي اليوم 👑\n\nربحت 3 صفقات ورا بعض، وش بتسوي؟\n\nأ) بوقف واحمد ربي\nب) بكمل لين اخسر\nج) بكبر اللوت\n\nاكتب حرفك",
         "replies": {
             "أ": "هذا هو الصح، القناعة كنز 👑",
@@ -98,7 +105,7 @@ DAILY_QUESTIONS = {
             "ج": "دير بالك، الطمع يضيع الربح",
         }
     },
-    3: { # الخميس
+    3: {
         "q": "سؤال محبي اليوم 👑\n\nخسرت صفقة، وصديقك يقولك ادخل صفقة تعوض، وش بتسوي؟\n\nأ) ما ادخل، اهدى\nب) بدخل انتقام\nج) بسال محبي اول\n\nاكتب حرفك",
         "replies": {
             "أ": "كفو، هذا هو العقل",
@@ -106,7 +113,7 @@ DAILY_QUESTIONS = {
             "ج": "هذا الصح، انا معاك دايم 👑",
         }
     },
-    4: { # الجمعة
+    4: {
         "q": "سؤال محبي اليوم - الجمعة 👑\n\nاليوم جمعة والسوق مفتوح، وانت طول الاسبوع تداولت وتعبّت، وش بتسوي اليوم؟\n\nأ) براجع صفقاتي\nب) بنام وارتاح\nج) بتعلم شي جديد\nد) بسولف مع عائلة محبي ❤️\n\nيلا يا عائلة، وش قرارك اليوم؟",
         "replies": {
             "أ": "كفو، اللي يراجع يتعلم وما يكرر غلطه",
@@ -173,6 +180,119 @@ def send_photo(chat_id, photo_url, caption, reply_to=None):
     if reply_to: data["reply_to_message_id"] = reply_to
     try: requests.post(url, json=data, timeout=15)
     except: pass
+
+# ===== سعر GOLD - تريدينج فيو نفس السعر =====
+def get_gold_price():
+    try:
+        r = requests.get("https://data-asg.goldprice.org/dbXRates/USD", timeout=8)
+        data = r.json()
+        for it in data.get("items", []):
+            if it.get("curr") == "XAU":
+                return float(it["price"])
+    except: pass
+    return None
+
+def fmt_price(p):
+    return f"{p:,.2f}" if p else "؟"
+
+# ===== هل امريكا صيفي ولا شتوي؟ - توماتيك =====
+# امريكا صيفي: ثاني احد مارس -> اول احد نوفمبر
+def is_us_summer(d):
+    # ثاني احد مارس
+    mar1 = date(d.year, 3, 1)
+    first_sun_mar = mar1 + timedelta(days=(6 - mar1.weekday()) % 7)
+    second_sun_mar = first_sun_mar + timedelta(days=7)
+    # اول احد نوفمبر
+    nov1 = date(d.year, 11, 1)
+    first_sun_nov = nov1 + timedelta(days=(6 - nov1.weekday()) % 7)
+    return second_sun_mar <= d < first_sun_nov
+
+def get_display(user):
+    uname = user.get("username")
+    if uname:
+        return f"@{uname}"
+    return user.get("first_name", "صديقي")
+
+# ===== ارسال توقع الافتتاح =====
+def send_gold_prediction(chat_id):
+    price = get_gold_price()
+    gold_pred[chat_id] = {"price": price, "preds": {}}
+    gold_pred_active[chat_id] = True
+    price_txt = f"الذهب الحين {fmt_price(price)}" if price else "الذهب الحين ؟"
+    txt = f"توقع الافتتاح 👑\n\n{price_txt}\nتتوقع افتتاح بكرا صاعد ولا نازل؟\n\nاكتب: صاعد او نازل"
+    send_msg(chat_id, txt)
+
+# ===== نتيجة الافتتاح + نقاط + بطل الاسبوع =====
+def resolve_gold(chat_id, is_friday):
+    if chat_id not in gold_pred:
+        return
+    data = gold_pred[chat_id]
+    if not data.get("preds"):
+        del gold_pred[chat_id]
+        if chat_id in gold_pred_active:
+            del gold_pred_active[chat_id]
+        return
+    now_price = get_gold_price()
+    if now_price is None:
+        return
+    old_price = data["price"]
+    if old_price is None:
+        del gold_pred[chat_id]
+        return
+    if now_price > old_price:
+        result = "صاعد"
+        emoji = "🟢📈"
+        verb = "صعد"
+    elif now_price < old_price:
+        result = "نازل"
+        emoji = "🔴📉"
+        verb = "نزل"
+    else:
+        result = "ثابت"
+        emoji = "⚪"
+        verb = "ثبت"
+
+    # الفايزين - الحساب بـ ID، العرض بالاسم
+    winners_display = []
+    if chat_id not in weekly_points:
+        weekly_points[chat_id] = {}
+    for uid, v in data["preds"].items():
+        if v["choice"] == result:
+            winners_display.append(v["display"])
+            if uid not in weekly_points[chat_id]:
+                weekly_points[chat_id][uid] = {"points": 0, "display": v["display"]}
+            weekly_points[chat_id][uid]["points"] += 1
+            weekly_points[chat_id][uid]["display"] = v["display"]
+
+    if result == "ثابت":
+        msg = f"نتيجة توقع الافتتاح 👑\n\nالذهب كان {fmt_price(old_price)} وصار {fmt_price(now_price)}، يعني ثبت ⚪\nما فيه فايز هالمرة، الكل تعادل"
+    elif winners_display:
+        msg = f"كفووو يا ابطال التوقع 👑🔥 {emoji}\n\nالذهب كان {fmt_price(old_price)} وصار {fmt_price(now_price)}، يعني {verb}\n\nاللي توقعوا صح:\n{' '.join(winners_display)}\n\nانتم ابطال التوقع، كفووو 👑"
+    else:
+        msg = f"نتيجة توقع الافتتاح 👑\n\nالذهب كان {fmt_price(old_price)} وصار {fmt_price(now_price)}، يعني {verb} {emoji}\n\nمحد توقع صح هالمرة 😅\nالجاية لكم ان شاء الله 🔥"
+    send_msg(chat_id, msg)
+    del gold_pred[chat_id]
+    if chat_id in gold_pred_active:
+        del gold_pred_active[chat_id]
+
+    # بطل الاسبوع - الجمعة فقط، رسالة مفصولة لحالها
+    if is_friday:
+        time.sleep(2)
+        send_weekly_champion(chat_id)
+
+def send_weekly_champion(chat_id):
+    pts = weekly_points.get(chat_id, {})
+    if not pts:
+        return
+    sorted_pts = sorted(pts.items(), key=lambda x: x[1]["points"], reverse=True)
+    lines = []
+    for uid, v in sorted_pts:
+        lines.append(f"{v['display']} - {v['points']} نقاط")
+    top = sorted_pts[0][1]
+    msg = f"بطل الاسبوع 👑🔥\n\n{chr(10).join(lines)}\n\n{top['display']} هو بطل الاسبوع، كفووو 🔥👑"
+    send_msg(chat_id, msg)
+    # تصفير نقاط الاسبوع الجديد
+    weekly_points[chat_id] = {}
 
 PHOTOS = [
     "https://i.pinimg.com/originals/6c/8a/75/6c8a7532b52d4ea0ec2384c1180f0191.png",
@@ -434,11 +554,27 @@ def plan_loop():
                     challenge_active[cid] = ch
                 send_to_all(ch + "\n\nيلا يا عائلة، منو الاسرع؟")
                 sent_today.add(f"{key}-ch")
-            if now.hour == 23 and now.minute == 0 and f"{key}-n" not in sent_today:
+            # ===== توقع الافتتاح 11 بالليل - الاحد الى الخميس =====
+            if now.hour == 23 and now.minute == 0 and f"{now.date()}-gold-pred" not in sent_today:
+                wd = now.weekday()  # 6=الاحد, 0=الاثنين, 1=الثلاثاء, 2=الاربعاء, 3=الخميس
+                if wd in [6,0,1,2,3]:
+                    for cid in CHAT_IDS:
+                        send_gold_prediction(cid)
+                    sent_today.add(f"{now.date()}-gold-pred")
+            # ===== نتيجة الافتتاح بعد 60 ثانية - توماتيك شتوي/صيفي =====
+            # صيفي: 1:01 مكة - شتوي: 2:01 مكة
+            summer = is_us_summer(now.date())
+            is_result_time = (summer and now.hour == 1 and now.minute == 1) or ((not summer) and now.hour == 2 and now.minute == 1)
+            if is_result_time and f"{now.date()}-gold-res" not in sent_today:
+                is_friday = (now.weekday() == 4)  # الجمعة
+                for cid in CHAT_IDS:
+                    resolve_gold(cid, is_friday)
+                sent_today.add(f"{now.date()}-gold-res")
+            if now.hour == 23 and now.minute == 30 and f"{key}-n" not in sent_today:
                 send_to_all("تصبحون على خير يا عائلتي 👑\nباجر يوم جديد وصفقة جديدة ❤️")
                 sent_today.add(f"{key}-n")
         except: pass
-        time.sleep(25)
+        time.sleep(20)
 threading.Thread(target=plan_loop, daemon=True).start()
 
 @app.route("/webhook", methods=["POST"])
@@ -455,6 +591,14 @@ def webhook():
         if "[ID:" in text: return "ok", 200
         username = user.get("username") or user.get("first_name", "صديقي")
         low = text.lower()
+        # ===== توقع الافتتاح - صاعد / نازل - حساب بـ ID =====
+        if low in ["صاعد", "نازل"] and chat_id in gold_pred_active:
+            uid = str(user.get("id"))
+            display = get_display(user)
+            if chat_id in gold_pred:
+                gold_pred[chat_id]["preds"][uid] = {"choice": low, "display": display}
+            # ما نرد على كل واحد، نسجل بس عشان ما نزعج القروب
+            return "ok", 200
         if "اذكار" in low or "ذكر" in low or low == "/اذكار":
             send_msg(chat_id, get_next_azkar(), reply_to=msg_id)
             return "ok", 200
