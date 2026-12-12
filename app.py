@@ -18,6 +18,7 @@ quiz_active = {}
 
 azkar_index = 0
 salawat_index = 0
+dua_index = 0
 
 AZKAR = [
     "🌿 اذكار الله 👑\n\nسبحان الله وبحمده، سبحان الله العظيم",
@@ -41,8 +42,15 @@ SALAWAT = [
     "🤲 صلوا على محمد ❤️\n\nاللهم صل وسلم على نبينا محمد عدد خلقك ورضا نفسك",
     "🤲 صلوا على محمد 👑\n\nاللهم صل على محمد عدد ما كان وعدد ما يكون",
 ]
+DUA_RIZQ = [
+    "🤲 دعاء الرزق يا عائلتي 👑\n\nاللهم ارزقنا رزقاً حلالاً طيباً مباركاً فيه\nاللهم افتح لنا ابواب الرزق، وبارك لنا في صفقاتنا\nقولوا آمين ❤️",
+    "🤲 دعاء الرزق يا عائلتي 👑\n\nاللهم ارزقنا من حيث لا نحتسب، وبارك لنا في يومنا\nاللهم لا تخسرنا، وعلمنا الصبر\nقولوا آمين ❤️",
+    "🤲 دعاء الرزق يا عائلتي 👑\n\nاللهم اني اسألك رزقاً واسعاً وقلباً مرتاحاً\nاللهم اجعل اليوم يوم ربح وبركة علينا كلنا\nقولوا آمين ❤️",
+    "🤲 دعاء الرزق يا عائلتي 👑\n\nيا رزاق يا كريم، ارزق عائلتي كلها\nاللهم اجعلنا من الرابحين دنيا وآخرة\nقولوا آمين ❤️",
+]
 random.shuffle(AZKAR)
 random.shuffle(SALAWAT)
+random.shuffle(DUA_RIZQ)
 
 def get_next_azkar():
     global azkar_index
@@ -54,6 +62,12 @@ def get_next_salawat():
     global salawat_index
     msg = SALAWAT[salawat_index % len(SALAWAT)]
     salawat_index += 1
+    return msg
+
+def get_next_dua():
+    global dua_index
+    msg = DUA_RIZQ[dua_index % len(DUA_RIZQ)]
+    dua_index += 1
     return msg
 
 def send_msg(chat_id, text, reply_to=None):
@@ -289,20 +303,30 @@ def plan_loop():
             # وقت السعودية = UTC + 3
             now = datetime.utcnow() + timedelta(hours=3)
             key = f"{now.date()}-{now.hour}"
-            # ===== اذكار وصلاة على راس الساعة بتوقيت السعودية =====
-            # ساعة فردية 7,9,11 = اذكار الله
-            # ساعة زوجية 8,10,12 = صلوا على محمد
+            # ===== جدول الذكر الجديد - 5 مرات باليوم فقط =====
+            # 7 = دعاء الرزق
+            # 10 = اذكار الله
+            # 13 = صلوا على محمد
+            # 17 = اذكار الله
+            # 21 = صلوا على محمد
             if now.minute == 0:
-                akey = f"{now.date()}-{now.hour}-azkar"
-                if akey not in sent_today:
-                    if now.hour % 2 == 1:
+                skey = f"{now.date()}-{now.hour}-zikr"
+                if skey not in sent_today:
+                    if now.hour == 7:
+                        send_to_all(get_next_dua())
+                        sent_today.add(skey)
+                    elif now.hour == 10:
                         send_to_all(get_next_azkar())
-                    else:
+                        sent_today.add(skey)
+                    elif now.hour == 13:
                         send_to_all(get_next_salawat())
-                    sent_today.add(akey)
-            if now.hour == 10 and now.minute == 0 and f"{key}-m" not in sent_today:
-                send_to_all("صباح الخير يا عائلة محبي 👑\nشلونكم اليوم؟ منو خسران البارحة؟ ومنو ربحان؟")
-                sent_today.add(f"{key}-m")
+                        sent_today.add(skey)
+                    elif now.hour == 17:
+                        send_to_all(get_next_azkar())
+                        sent_today.add(skey)
+                    elif now.hour == 21:
+                        send_to_all(get_next_salawat())
+                        sent_today.add(skey)
             if now.hour == 16 and now.minute == 0 and f"{key}-game" not in sent_today:
                 pz = random.choice(PUZZLES)
                 for cid in CHAT_IDS:
@@ -342,12 +366,14 @@ def webhook():
         if "[ID:" in text: return "ok", 200
         username = user.get("username") or user.get("first_name", "صديقي")
         low = text.lower()
-        # ===== اوامر اذكار وصلاة - تفهم اي صيغة =====
         if "اذكار" in low or "ذكر" in low or low == "/اذكار":
             send_msg(chat_id, get_next_azkar(), reply_to=msg_id)
             return "ok", 200
         if "صلو" in low or "صل على" in low or "صلاة" in low or "محمد" in low or low == "/صلوا":
             send_msg(chat_id, get_next_salawat(), reply_to=msg_id)
+            return "ok", 200
+        if "رزق" in low or "دعاء" in low:
+            send_msg(chat_id, get_next_dua(), reply_to=msg_id)
             return "ok", 200
         if low in ["حزورة", "حزوره", "/حزورة", "لغز"] or "حزورة" in low:
             pz = random.choice(PUZZLES)
