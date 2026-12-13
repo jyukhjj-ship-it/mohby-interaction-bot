@@ -570,7 +570,7 @@ def plan_loop():
             if now.hour == 21 and now.minute == 0 and f"{now.date()}-21" not in sent_today:
                 send_to_all(get_next_salawat()); sent_today.add(f"{now.date()}-21")
             # === تقرير الاسبوع - كل احد 9:30 - تصميم 1 ===
-            if now.weekday() == 6 and now.hour == 21 and now.minute == 30 and f"{now.date()}-weekly" not in sent_today:
+            if now.weekday() == 6 and now.hour == 21 and now.minute == 35 and f"{now.date()}-weekly" not in sent_today:
                 send_weekly_report()
                 sent_today.add(f"{now.date()}-weekly")
             if now.hour == 23 and now.minute == 0 and f"{now.date()}-gold-pred" not in sent_today:
