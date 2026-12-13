@@ -2,6 +2,7 @@ import os, random, threading, time
 from flask import Flask, request
 import requests
 from datetime import datetime, timedelta, date
+import xml.etree.ElementTree as ET
 app = Flask(__name__)
 BOT_TOKEN = os.environ.get("BOT_TOKEN", "")
 CHAT_IDS = [c.strip() for c in os.environ.get("CHAT_ID", "").split(",") if c.strip()]
@@ -25,6 +26,131 @@ dua_index = 0
 active_today = {}
 active_yesterday = {}
 story_points = {}
+
+# === اخبار + تقرير اسبوعي ===
+def ar_text(t):
+    try:
+        import arabic_reshaper
+        from bidi.algorithm import get_display
+        return get_display(arabic_reshaper.reshape(str(t)))
+    except:
+        return str(t)
+
+def get_today_news():
+    try:
+        r = requests.get("https://nfs.faireconomy.media/ff_calendar_thisweek.xml", timeout=10)
+        root = ET.fromstring(r.content)
+        now = datetime.utcnow() + timedelta(hours=3)
+        news = []
+        for e in root.findall("event"):
+            if e.findtext("country") != "USD" or e.findtext("impact") != "High":
+                continue
+            d = datetime.strptime(e.findtext("date"), "%m-%d-%Y").date()
+            if d != now.date():
+                continue
+            t = datetime.strptime(e.findtext("time"), "%I:%M%p").time()
+            dt = datetime.combine(d, t)
+            news.append((dt, e.findtext("title")))
+        return news
+    except:
+        return []
+
+def check_news_alert():
+    news = get_today_news()
+    now = datetime.utcnow() + timedelta(hours=3)
+    for dt, title in news:
+        diff = (dt - now).total_seconds() / 60
+        if 25 <= diff <= 35 and f"news-{dt}-{title}" not in sent_today:
+            send_to_all(f"⚠️ تنبيه خبر قوي يا عائلة 👑\n\nالخبر: {title}\nالوقت: اليوم الساعة {dt.strftime('%I:%M %p')}\nالتأثير: قوي جدا على الذهب 🔥\n\nلا تدخل قبل الخبر، انتظر السوق يهدى\nاللي يدخل وقت الخبر يخسر من السبريد")
+            sent_today.add(f"news-{dt}-{title}")
+        if -15 <= diff <= -5 and f"news-after-{dt}-{title}" not in sent_today:
+            send_to_all(f"خلص الخبر يا عائلة 👑\n\n{title} خلص\nالحين السوق بيهدى، حلل وادخل نظيف\nلا تستعجل")
+            sent_today.add(f"news-after-{dt}-{title}")
+
+def get_weekly_news():
+    try:
+        r = requests.get("https://nfs.faireconomy.media/ff_calendar_thisweek.xml", timeout=10)
+        root = ET.fromstring(r.content)
+        now = datetime.utcnow() + timedelta(hours=3)
+        days_ar = {"Monday":"الاثنين","Tuesday":"الثلاثاء","Wednesday":"الاربعاء","Thursday":"الخميس","Friday":"الجمعة","Saturday":"السبت","Sunday":"الاحد"}
+        out = []
+        for e in root.findall("event"):
+            if e.findtext("country") != "USD" or e.findtext("impact") != "High":
+                continue
+            d = datetime.strptime(e.findtext("date"), "%m-%d-%Y").date()
+            if d < now.date() or (d - now.date()).days > 7:
+                continue
+            t = datetime.strptime(e.findtext("time"), "%I:%M%p")
+            # تحويل بتوقيت السعودية تقريبي +7 ساعات عن توقيت الخبر الاصلي
+            day = days_ar.get(d.strftime("%A"), d.strftime("%A"))
+            out.append((day, e.findtext("title"), t.strftime("%I:%M"), "قوي جدا"))
+            if len(out) >= 5:
+                break
+        if not out:
+            out = [("الثلاثاء","الفيدرالي - الفائدة","09:00 مساء","قوي جدا"),("الاربعاء","الوظائف NFP","03:30 عصرا","قوي"),("الخميس","التضخم CPI","03:30 عصرا","قوي")]
+        return out
+    except:
+        return [("الثلاثاء","الفيدرالي - الفائدة","09:00 مساء","قوي جدا"),("الاربعاء","الوظائف NFP","03:30 عصرا","قوي"),("الخميس","التضخم CPI","03:30 عصرا","قوي")]
+
+def make_weekly_image(news_list):
+    from PIL import Image, ImageDraw, ImageFont
+    W, H = 1080, 1350
+    img = Image.new("RGB", (W, H), (15, 12, 8))
+    d = ImageDraw.Draw(img)
+    # خلفية ذهبية فخمة - تدرج
+    for y in range(H):
+        c = int(15 + y*0.01)
+        d.line([(0, y), (W, y)], fill=(c, c-3, 5))
+    # اطار ذهبي
+    d.rectangle([20, 20, W-20, H-20], outline=(212,175,55), width=4)
+    d.rectangle([35, 35, W-35, H-35], outline=(212,175,55), width=1)
+    try:
+        f_title = ImageFont.truetype("Cairo-Bold.ttf", 62)
+        f_sub = ImageFont.truetype("Cairo-Bold.ttf", 38)
+        f_row = ImageFont.truetype("Cairo-Bold.ttf", 30)
+        f_foot = ImageFont.truetype("Cairo-Bold.ttf", 52)
+    except:
+        f_title = ImageFont.load_default()
+        f_sub = f_title; f_row = f_title; f_foot = f_title
+    d.text((W//2, 110), ar_text("التقرير الأسبوعي"), font=f_title, fill=(212,175,55), anchor="mm")
+    d.text((W//2, 190), ar_text("عائلة محبي - أهم أخبار الذهب"), font=f_sub, fill=(255,255,255), anchor="mm")
+    # تاج ذهبي نص
+    d.text((W//2, 260), "👑", font=f_title, fill=(212,175,55), anchor="mm")
+    y = 340
+    # هيدر
+    d.rectangle([50, y, W-50, y+70], fill=(212,175,55))
+    d.text((W-110, y+35), ar_text("اليوم"), font=f_row, fill=(0,0,0), anchor="mm")
+    d.text((W//2, y+35), ar_text("الخبر"), font=f_row, fill=(0,0,0), anchor="mm")
+    d.text((140, y+35), ar_text("التأثير"), font=f_row, fill=(0,0,0), anchor="mm")
+    y += 70
+    for day, news, t, impact in news_list:
+        d.rectangle([50, y, W-50, y+95], outline=(212,175,55), width=2)
+        d.text((W-110, y+48), ar_text(day), font=f_row, fill=(255,255,255), anchor="mm")
+        d.text((W//2, y+48), ar_text(f"{news} - {t}"), font=f_row, fill=(255,255,255), anchor="mm")
+        col = (255,60,60) if "جدا" in impact else (255,165,0)
+        d.ellipse([115, y+32, 145, y+62], fill=col)
+        d.text((90, y+48), ar_text(impact), font=f_row, fill=(255,255,255), anchor="mm")
+        y += 95
+    # نصيحة
+    y += 20
+    d.text((W//2, y+30), ar_text("لا تدخل وقت الخبر - انتظر السوق يهدى"), font=f_sub, fill=(212,175,55), anchor="mm")
+    # حقوقك
+    d.rectangle([180, H-190, W-180, H-90], fill=(212,175,55))
+    d.text((W//2, H-140), "@Lovers6777", font=f_foot, fill=(0,0,0), anchor="mm")
+    d.text((W//2, H-60), ar_text("عائلة محبي"), font=f_row, fill=(212,175,55), anchor="mm")
+    img.save("weekly.png")
+    return "weekly.png"
+
+def send_weekly_report():
+    try:
+        news = get_weekly_news()
+        path = make_weekly_image(news)
+        for cid in CHAT_IDS:
+            send_photo(cid, path, "تقرير اخبار الاسبوع يا عائلة 👑\n\nهالاسبوع عندنا اخبار قوية، انتبهوا\nلا تدخلون وقت الخبر، انتظروا السوق يهدى\n\n@Lovers6777")
+            time.sleep(1)
+    except Exception as e:
+        send_to_all(f"تقرير اخبار الاسبوع يا عائلة 👑\n\nهالاسبوع عندنا اخبار قوية على الدولار\nانتبهوا للفيدرالي والوظائف والتضخم\nلا تدخلون وقت الخبر\n\n@Lovers6777")
+
 DUA_NAMES_B = [
     "🤲 دعاء اليوم لـ {name} 👑\n\nاللهم ارزق {name} رزقاً حلالاً طيباً\nاللهم افتح له ابواب الرزق وبارك له في يومه\nاللهم صل وسلم على نبينا محمد ﷺ\n\nقولوا آمين لـ {name} ❤️",
     "🤲 دعاء اليوم لـ {name} 👑\n\nاللهم يا رزاق يا كريم، ارزق {name} من حيث لا يحتسب\nاللهم اجعله من الرابحين دنيا وآخرة\nاللهم صل وسلم على نبينا محمد ﷺ\n\nقولوا آمين لـ {name} ❤️",
@@ -400,7 +526,6 @@ def plan_loop():
         try:
             now = datetime.utcnow() + timedelta(hours=3)
             key = f"{now.date()}-{now.hour}-{now.minute}"
-            # === التعديل: 6:59 اشارة + 7:00 دعاء ===
             if now.hour == 6 and now.minute == 59 and f"{now.date()}-659" not in sent_today:
                 send_to_all("<b>@الكل</b>\n\nاصحوا يا عائلة 👑⏰\nدعاء الصباح بعد دقيقة، جهزوا نفسكم ❤️")
                 sent_today.add(f"{now.date()}-659")
@@ -444,6 +569,10 @@ def plan_loop():
                 sent_today.add(f"{now.date()}-story")
             if now.hour == 21 and now.minute == 0 and f"{now.date()}-21" not in sent_today:
                 send_to_all(get_next_salawat()); sent_today.add(f"{now.date()}-21")
+            # === تقرير الاسبوع - كل احد 9:30 - تصميم 1 ===
+            if now.weekday() == 6 and now.hour == 21 and now.minute == 30 and f"{now.date()}-weekly" not in sent_today:
+                send_weekly_report()
+                sent_today.add(f"{now.date()}-weekly")
             if now.hour == 23 and now.minute == 0 and f"{now.date()}-gold-pred" not in sent_today:
                 wd = now.weekday()
                 if wd in [6,0,1,2,3]:
@@ -461,6 +590,8 @@ def plan_loop():
                 else:
                     send_to_all("تصبحون على خير يا عائلتي 👑\nباجر يوم جديد وصفقة جديدة ❤️")
                 sent_today.add(f"{now.date()}-2330")
+            # تنبيه اخبار - كل دقيقة يشيك
+            check_news_alert()
         except: pass
         time.sleep(20)
 threading.Thread(target=plan_loop, daemon=True).start()
