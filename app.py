@@ -26,6 +26,8 @@ dua_index = 0
 active_today = {}
 active_yesterday = {}
 story_points = {}
+# === اخر سعر ذهب محفوظ - عشان ما يطلع ؟ ابد ===
+last_gold_price = {"price": 4339.40}
 
 # === الصورة الثابتة - التقرير الملكي - بدون ثور ===
 WEEKLY_PHOTO = "AgACAgQAAx0CfOkw8gACCsVrHu7MrW2wJ07o9oGq3zFEeoFzsgACeBFrG-t_-FBJKz6vYjWqLwEAAwIAA3kAAz0E"
@@ -42,15 +44,10 @@ def is_us_summer(d):
     return second_sun_mar <= d < first_sun_nov
 
 def get_makkah_offset(d):
-    # Forex Factory يعطي الوقت بتوقيت امريكا الشرقي
-    # الصيف الامريكي EDT = UTC-4 -> الفرق مع مكة +7
-    # الشتاء الامريكي EST = UTC-5 -> الفرق مع مكة +8
-    # + ساعة تصحيح لان الموقع يعطي الوقت متأخر ساعة بالشتاء
-    # عشان كذا صار التصحيح التوماتيك:
     if is_us_summer(d):
-        return 8  # الصيف: +8 عشان يطابق ForexNews24hours
+        return 8
     else:
-        return 9  # الشتاء: +9 عشان يطابق ForexNews24hours - 16:30 مو 15:30
+        return 9
 
 def to_makkah(d, t_us):
     offset = get_makkah_offset(d)
@@ -69,7 +66,7 @@ def get_today_news():
             if d != now.date():
                 continue
             t = datetime.strptime(e.findtext("time"), "%I:%M%p")
-            dt = to_makkah(d, t)  # توماتيك صيفي / شتوي
+            dt = to_makkah(d, t)
             news.append((dt, e.findtext("title")))
         return news
     except:
@@ -87,7 +84,7 @@ def check_news_alert():
             send_to_all(f"خلص الخبر يا عائلتي الحلوة 👑❤️\n\n{title} خلص\n\nشفتوا؟ انا قلت لكم انتظروا، عشان احبكم\nالحين السوق بيهدى، تعالوا نحلل مع بعض بهدوء\n\nانا معكم، لا تخافون، عائلتكم معكم\nلا تستعجلون، محبي معكم دايم ❤️👑")
             sent_today.add(f"news-after-{dt}-{title}")
 
-# === التقرير الأسبوعي الملكي + اليومي - عائلة محبي - بتوقيت مكة - نجوم - مصلح - توماتيك ===
+# === التقرير الأسبوعي الملكي + اليومي ===
 def get_weekly_news():
     try:
         r = requests.get("https://nfs.faireconomy.media/ff_calendar_thisweek.xml", timeout=10)
@@ -103,7 +100,7 @@ def get_weekly_news():
             if d < now.date() or (d - now.date()).days > 7:
                 continue
             t_us = datetime.strptime(e.findtext("time"), "%I:%M%p")
-            dt_makkah = to_makkah(d, t_us)  # توماتيك صيفي / شتوي
+            dt_makkah = to_makkah(d, t_us)
             day = days_ar.get(d.strftime("%A"), d.strftime("%A"))
             date_str = f"{day} {d.day} {months_ar[d.month]}"
             h = dt_makkah.hour
@@ -191,7 +188,7 @@ def send_daily_report_to(chat_id):
             if d != now.date():
                 continue
             t_us = datetime.strptime(e.findtext("time"), "%I:%M%p")
-            dt_makkah = to_makkah(d, t_us)  # توماتيك صيفي / شتوي
+            dt_makkah = to_makkah(d, t_us)
             h = dt_makkah.hour
             period = "صباحاً" if h < 12 else "عصراً" if h < 15 else "مساءً"
             time_str = dt_makkah.strftime("%I:%M") + f" {period}"
@@ -335,29 +332,64 @@ def send_photo(chat_id, photo_url, caption, reply_to=None):
     if reply_to: data["reply_to_message_id"] = reply_to
     try: requests.post(url, json=data, timeout=15)
     except: pass
+
+# === سعر الذهب من 3 مصادر - ما يطلع ؟ ابد ===
 def get_gold_price():
+    # مصدر 1 - goldprice.org
     try:
         r = requests.get("https://data-asg.goldprice.org/dbXRates/USD", timeout=8)
         data = r.json()
         for it in data.get("items", []):
             if it.get("curr") == "XAU":
-                return float(it["price"])
+                p = float(it["price"])
+                last_gold_price["price"] = p
+                return p
     except: pass
-    return None
+    # مصدر 2 - gold-api.com - يشتغل حتى والسوق مسكر
+    try:
+        r = requests.get("https://api.gold-api.com/price/XAU", timeout=8)
+        p = float(r.json().get("price", 0))
+        if p > 0:
+            last_gold_price["price"] = p
+            return p
+    except: pass
+    # مصدر 3 - Yahoo Finance - GC=F
+    try:
+        r = requests.get("https://query1.finance.yahoo.com/v8/finance/chart/GC=F", timeout=8, headers={"User-Agent": "Mozilla/5.0"})
+        p = float(r.json()["chart"]["result"][0]["meta"]["regularMarketPrice"])
+        if p > 0:
+            last_gold_price["price"] = p
+            return p
+    except: pass
+    # اذا كل المصادر فشلت - نرجع اخر سعر محفوظ - ما نرجع None ولا ؟
+    return last_gold_price["price"]
+
 def fmt_price(p):
-    return f"{p:,.2f}" if p else "؟"
+    if p is None:
+        p = last_gold_price["price"]
+    return f"{p:,.2f}"
 def get_display(user):
     uname = user.get("username")
     if uname:
         return f"@{uname}"
     return user.get("first_name", "صديقي")
+
 def send_gold_prediction(chat_id):
     price = get_gold_price()
     gold_pred[chat_id] = {"price": price, "preds": {}}
     gold_pred_active[chat_id] = True
-    price_txt = f"الذهب الحين {fmt_price(price)}" if price else "الذهب الحين ؟"
-    txt = f"توقع الافتتاح 👑\n\n{price_txt}\nتتوقع افتتاح بكرا صاعد ولا نازل؟\n\nاكتب: صاعد او نازل"
+    now = datetime.utcnow() + timedelta(hours=3)
+    # الاحد فقط السوق مسكر - 6 = الاحد
+    if now.weekday() == 6:
+        price_txt = f"الذهب الحين مغلق - اخر سعر كان {fmt_price(price)}"
+        extra = "\nالسوق مسكر اليوم، بنتوقع على اخر سعر 👑"
+    else:
+        # الاثنين للخميس السوق مفتوح
+        price_txt = f"الذهب الحين {fmt_price(price)}"
+        extra = ""
+    txt = f"<b>@الكل</b>\n\nتوقع الافتتاح 👑🔥\n\n{price_txt}{extra}\n\nيا عائلة، تعالوا الكل يتوقع\nتتوقع افتتاح بكرا صاعد ولا نازل؟\n\nاكتب: صاعد او نازل\n\nيلا يا ابطال، ابي اشوف توقعكم كلكم ❤️👑"
     send_msg(chat_id, txt)
+
 def resolve_gold(chat_id, is_friday):
     if chat_id not in gold_pred:
         return
@@ -368,12 +400,11 @@ def resolve_gold(chat_id, is_friday):
             del gold_pred_active[chat_id]
         return
     now_price = get_gold_price()
-    if now_price is None:
-        return
     old_price = data["price"]
     if old_price is None:
-        del gold_pred[chat_id]
-        return
+        old_price = last_gold_price["price"]
+    if now_price is None:
+        now_price = last_gold_price["price"]
     if now_price > old_price:
         result = "صاعد"; emoji = "🟢📈"; verb = "صعد"
     elif now_price < old_price:
@@ -635,7 +666,6 @@ def plan_loop():
             if now.hour == 7 and now.minute == 0 and f"{now.date()}-7" not in sent_today:
                 send_to_all(get_next_dua()); time.sleep(2); send_voice_to_all(); sent_today.add(f"{now.date()}-7")
             if now.hour == 8 and now.minute == 15 and f"{now.date()}-daily-report" not in sent_today:
-                # السبت والاحد الصبح ما يرسل اليومي - السبت 5 والاحد 6
                 if now.weekday() not in [5, 6]:
                     send_daily_report()
                 sent_today.add(f"{now.date()}-daily-report")
@@ -680,6 +710,12 @@ def plan_loop():
             if now.weekday() == 6 and now.hour == 21 and now.minute == 35 and f"{now.date()}-weekly" not in sent_today:
                 send_weekly_report()
                 sent_today.add(f"{now.date()}-weekly")
+            # تنبيه قبل توقع الافتتاح بدقيقة - 10:59
+            if now.hour == 22 and now.minute == 59 and f"{now.date()}-gold-pred-alert" not in sent_today:
+                wd = now.weekday()
+                if wd in [6,0,1,2,3]:
+                    send_to_all("<b>@الكل</b>\n\nتجهزوا يا عائلة 👑🔥\n\nبعد دقيقة بس، مسابقة توقع الافتتاح\n\nاللي يتوقع صح، ياخذ نقطة ويصير بطل الاسبوع\n\nجهزوا نفسكم، الكل يشارك ❤️\n\nمحبي معكم 👑")
+                    sent_today.add(f"{now.date()}-gold-pred-alert")
             if now.hour == 23 and now.minute == 0 and f"{now.date()}-gold-pred" not in sent_today:
                 wd = now.weekday()
                 if wd in [6,0,1,2,3]:
@@ -730,7 +766,12 @@ def webhook():
         if low in ["تقرير يومي", "التقرير اليومي", "تقرير اليوم"]:
             send_daily_report_to(chat_id)
             return "ok", 200
-        if low in ["صاعد", "نازل"] and chat_id in gold_pred_active:
+        # توقع الافتتاح - يقبل صاعد / نازل / هابط / هبوط / صعود / نزول
+        if low in ["صاعد", "نازل", "هابط", "هبوط", "صعود", "نزول", "فوق", "تحت"] and chat_id in gold_pred_active:
+            if low in ["هابط", "هبوط", "نزول", "تحت"]:
+                low = "نازل"
+            if low in ["صعود", "فوق"]:
+                low = "صاعد"
             uid = str(user.get("id")); display = get_display(user)
             if chat_id in gold_pred: gold_pred[chat_id]["preds"][uid] = {"choice": low, "display": display}
             return "ok", 200
