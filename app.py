@@ -32,6 +32,30 @@ WEEKLY_PHOTO = "AgACAgQAAx0CfOkw8gACCsVrHu7MrW2wJ07o9oGq3zFEeoFzsgACeBFrG-t_-FBJ
 DAILY_PHOTO = WEEKLY_PHOTO
 CHANNEL_LINK = "https://t.me/+mNLq4Ugf-IQ2MjNk"
 
+# === التوقيت توماتيك - صيفي وشتوي ===
+def is_us_summer(d):
+    mar1 = date(d.year, 3, 1)
+    first_sun_mar = mar1 + timedelta(days=(6 - mar1.weekday()) % 7)
+    second_sun_mar = first_sun_mar + timedelta(days=7)
+    nov1 = date(d.year, 11, 1)
+    first_sun_nov = nov1 + timedelta(days=(6 - nov1.weekday()) % 7)
+    return second_sun_mar <= d < first_sun_nov
+
+def get_makkah_offset(d):
+    # Forex Factory يعطي الوقت بتوقيت امريكا الشرقي
+    # الصيف الامريكي EDT = UTC-4 -> الفرق مع مكة +7
+    # الشتاء الامريكي EST = UTC-5 -> الفرق مع مكة +8
+    # + ساعة تصحيح لان الموقع يعطي الوقت متأخر ساعة بالشتاء
+    # عشان كذا صار التصحيح التوماتيك:
+    if is_us_summer(d):
+        return 8  # الصيف: +8 عشان يطابق ForexNews24hours
+    else:
+        return 9  # الشتاء: +9 عشان يطابق ForexNews24hours - 16:30 مو 15:30
+
+def to_makkah(d, t_us):
+    offset = get_makkah_offset(d)
+    return datetime.combine(d, t_us.time()) + timedelta(hours=offset)
+
 def get_today_news():
     try:
         r = requests.get("https://nfs.faireconomy.media/ff_calendar_thisweek.xml", timeout=10)
@@ -44,8 +68,8 @@ def get_today_news():
             d = datetime.strptime(e.findtext("date"), "%m-%d-%Y").date()
             if d != now.date():
                 continue
-            t = datetime.strptime(e.findtext("time"), "%I:%M%p").time()
-            dt = datetime.combine(d, t)
+            t = datetime.strptime(e.findtext("time"), "%I:%M%p")
+            dt = to_makkah(d, t)  # توماتيك صيفي / شتوي
             news.append((dt, e.findtext("title")))
         return news
     except:
@@ -56,7 +80,6 @@ def check_news_alert():
     now = datetime.utcnow() + timedelta(hours=3)
     for dt, title in news:
         diff = (dt - now).total_seconds() / 60
-        # تنبيه قبل نص ساعة - بحب وخوف عليهم
         if 25 <= diff <= 35 and f"news-{dt}-{title}" not in sent_today:
             send_to_all(f"حبيبي يا عائلة، اسمعوني زين 👑❤️\n\nباقي نص ساعة بس على خبر قوي\n\nالخبر: {title}\nالوقت: اليوم الساعة {dt.strftime('%I:%M %p')}\n\nانا اقولكم هالكلام لاني احبكم واخاف عليكم والله\nلا تدخلون الحين، لا تتهورون\nانتظروا، انا معكم، انا جنبكم\n\nاللي يحبني يسمع كلامي، لا تدخل قبل الخبر\nفلوسك غالية علي، وانت اغلى من الفلوس عندي ❤️\n\nخلكم معي، وبعد الخبر بندخل نظيف مع بعض 👑")
             sent_today.add(f"news-{dt}-{title}")
@@ -64,7 +87,7 @@ def check_news_alert():
             send_to_all(f"خلص الخبر يا عائلتي الحلوة 👑❤️\n\n{title} خلص\n\nشفتوا؟ انا قلت لكم انتظروا، عشان احبكم\nالحين السوق بيهدى، تعالوا نحلل مع بعض بهدوء\n\nانا معكم، لا تخافون، عائلتكم معكم\nلا تستعجلون، محبي معكم دايم ❤️👑")
             sent_today.add(f"news-after-{dt}-{title}")
 
-# === التقرير الأسبوعي الملكي + اليومي - عائلة محبي - بتوقيت مكة - نجوم - مصلح ===
+# === التقرير الأسبوعي الملكي + اليومي - عائلة محبي - بتوقيت مكة - نجوم - مصلح - توماتيك ===
 def get_weekly_news():
     try:
         r = requests.get("https://nfs.faireconomy.media/ff_calendar_thisweek.xml", timeout=10)
@@ -80,7 +103,7 @@ def get_weekly_news():
             if d < now.date() or (d - now.date()).days > 7:
                 continue
             t_us = datetime.strptime(e.findtext("time"), "%I:%M%p")
-            dt_makkah = datetime.combine(d, t_us.time()) + timedelta(hours=8)
+            dt_makkah = to_makkah(d, t_us)  # توماتيك صيفي / شتوي
             day = days_ar.get(d.strftime("%A"), d.strftime("%A"))
             date_str = f"{day} {d.day} {months_ar[d.month]}"
             h = dt_makkah.hour
@@ -107,10 +130,10 @@ def get_weekly_news():
             if len(out) >= 15:
                 break
         if not out:
-            out = [("الثلاثاء 15 ديسمبر","الفيدرالي - قرار الفائدة","09:00 مساءً","⭐⭐⭐"),("الاربعاء 16 ديسمبر","الوظائف - NFP","03:30 عصراً","⭐⭐⭐"),("الخميس 17 ديسمبر","التضخم - CPI","03:30 عصراً","⭐⭐⭐")]
+            out = [("الثلاثاء 15 ديسمبر","الفيدرالي - قرار الفائدة","10:00 مساءً","⭐⭐⭐"),("الاربعاء 16 ديسمبر","الوظائف - NFP","04:30 عصراً","⭐⭐⭐"),("الخميس 17 ديسمبر","التضخم - CPI","04:30 عصراً","⭐⭐⭐")]
         return out
     except:
-        return [("الثلاثاء 15 ديسمبر","الفيدرالي - قرار الفائدة","09:00 مساءً","⭐⭐⭐"),("الاربعاء 16 ديسمبر","الوظائف - NFP","03:30 عصراً","⭐⭐⭐"),("الخميس 17 ديسمبر","التضخم - CPI","03:30 عصراً","⭐⭐⭐")]
+        return [("الثلاثاء 15 ديسمبر","الفيدرالي - قرار الفائدة","10:00 مساءً","⭐⭐⭐"),("الاربعاء 16 ديسمبر","الوظائف - NFP","04:30 عصراً","⭐⭐⭐"),("الخميس 17 ديسمبر","التضخم - CPI","04:30 عصراً","⭐⭐⭐")]
 
 def send_weekly_report_to(chat_id):
     news = get_weekly_news()
@@ -168,7 +191,7 @@ def send_daily_report_to(chat_id):
             if d != now.date():
                 continue
             t_us = datetime.strptime(e.findtext("time"), "%I:%M%p")
-            dt_makkah = datetime.combine(d, t_us.time()) + timedelta(hours=8)
+            dt_makkah = to_makkah(d, t_us)  # توماتيك صيفي / شتوي
             h = dt_makkah.hour
             period = "صباحاً" if h < 12 else "عصراً" if h < 15 else "مساءً"
             time_str = dt_makkah.strftime("%I:%M") + f" {period}"
@@ -323,13 +346,6 @@ def get_gold_price():
     return None
 def fmt_price(p):
     return f"{p:,.2f}" if p else "؟"
-def is_us_summer(d):
-    mar1 = date(d.year, 3, 1)
-    first_sun_mar = mar1 + timedelta(days=(6 - mar1.weekday()) % 7)
-    second_sun_mar = first_sun_mar + timedelta(days=7)
-    nov1 = date(d.year, 11, 1)
-    first_sun_nov = nov1 + timedelta(days=(6 - nov1.weekday()) % 7)
-    return second_sun_mar <= d < first_sun_nov
 def get_display(user):
     uname = user.get("username")
     if uname:
