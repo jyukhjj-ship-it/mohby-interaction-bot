@@ -418,8 +418,6 @@ def plan_loop():
                 pz = random.choice(PUZZLES)
                 for cid in CHAT_IDS: puzzle_active[cid] = pz
                 send_to_all(pz["q"] + "\n\nيلا يا عائلة، منو يعرف الجواب؟ 🔥"); sent_today.add(f"{now.date()}-game")
-            if now.hour == 17 and now.minute == 0 and f"{now.date()}-17" not in sent_today:
-                send_to_all(get_next_azkar()); sent_today.add(f"{now.date()}-17")
             if now.hour == 18 and now.minute == 0 and f"{now.date()}-18" not in sent_today:
                 send_to_all(get_next_azkar()); sent_today.add(f"{now.date()}-18")
             if now.hour == 18 and now.minute == 15 and f"{now.date()}-1815" not in sent_today:
