@@ -25,6 +25,8 @@ dua_index = 0
 # === B الخفيفة - دعاء 9 صبح ===
 active_today = {}
 active_yesterday = {}
+# === قصة نجاح - الخميس 8:30 ===
+story_points = {}
 DUA_NAMES_B = [
     "🤲 دعاء اليوم لـ {name} 👑\n\nاللهم ارزق {name} رزقاً حلالاً طيباً\nاللهم افتح له ابواب الرزق وبارك له في يومه\nاللهم صل وسلم على نبينا محمد ﷺ\n\nقولوا آمين لـ {name} ❤️",
     "🤲 دعاء اليوم لـ {name} 👑\n\nاللهم يا رزاق يا كريم، ارزق {name} من حيث لا يحتسب\nاللهم اجعله من الرابحين دنيا وآخرة\nاللهم صل وسلم على نبينا محمد ﷺ\n\nقولوا آمين لـ {name} ❤️",
@@ -186,6 +188,15 @@ def send_weekly_champion(chat_id):
     msg = f"بطل الاسبوع 👑🔥\n\n{chr(10).join(lines)}\n\n{top['display']} هو بطل الاسبوع، كفووو 🔥👑"
     send_msg(chat_id, msg)
     weekly_points[chat_id] = {}
+# === قصة نجاح ===
+def send_weekly_story(chat_id):
+    if not story_points:
+        send_msg(chat_id, "قصة نجاح - بطل الاسبوع 👑\n\nهالاسبوع الكل كان ساكت، يلا الاسبوع الجاي نبي نشوف منو البطل؟ ❤️")
+        return
+    sorted_story = sorted(story_points.items(), key=lambda x: x[1]["count"], reverse=True)
+    winner_display = sorted_story[0][1]["display"]
+    msg = f"قصة نجاح - بطل الاسبوع 👑🔥\n\n{winner_display} هو بطل هالاسبوع، لانه اكثر واحد سوالف معنا ❤️\n\n{winner_display}، علمنا قصتك بالتداول، جاوبنا على 3 اشياء بس:\n\n1. متى دخلت التداول؟ وكيف عرفت محبي؟\n2. وش اول صفقة ربحتها؟ ولا اول صفقة خسرتها؟\n3. وش تعلمت من محبي؟ ووش نصيحتك للعائلة؟\n\nيلا يا بطل، الكل يبي يسمع قصتك 👑\nالعائلة كلها تصفق لك 🔥❤️"
+    send_msg(chat_id, msg)
 PHOTOS = [
     "AgACAgQAAxkBAAMbax3-FMkxqjPJ_Plzrzvri4khqOIAAmgTaxvAU_FQwxrTp750ZJABAAMCAAN5AAM9BA",
     "AgACAgQAAxkBAAMdax3-KkdBnrQoTbqzrp03xbYn248AAmkTaxvAU_FQKP6FpSHgIksBAAMCAAN5AAM9BA",
@@ -426,6 +437,11 @@ def plan_loop():
                 ch = random.choice(CHALLENGES)
                 for cid in CHAT_IDS: challenge_active[cid] = ch
                 send_to_all(ch + "\n\nيلا يا عائلة، منو الاسرع؟"); sent_today.add(f"{now.date()}-20")
+            # === قصة نجاح - الخميس 8:30 ===
+            if now.weekday() == 3 and now.hour == 20 and now.minute == 30 and f"{now.date()}-story" not in sent_today:
+                for cid in CHAT_IDS: send_weekly_story(cid)
+                story_points.clear()
+                sent_today.add(f"{now.date()}-story")
             if now.hour == 21 and now.minute == 0 and f"{now.date()}-21" not in sent_today:
                 send_to_all(get_next_salawat()); sent_today.add(f"{now.date()}-21")
             if now.hour == 23 and now.minute == 0 and f"{now.date()}-gold-pred" not in sent_today:
@@ -462,6 +478,11 @@ def webhook():
         if "[ID:" in text: return "ok", 200
         username = user.get("username") or user.get("first_name", "صديقي")
         active_today[username] = get_display(user)
+        # === قصة نجاح - جمع نقاط ===
+        if username not in story_points:
+            story_points[username] = {"count": 0, "display": get_display(user)}
+        story_points[username]["count"] += 1
+        story_points[username]["display"] = get_display(user)
         low = text.lower()
         if low in ["صاعد", "نازل"] and chat_id in gold_pred_active:
             uid = str(user.get("id")); display = get_display(user)
