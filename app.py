@@ -424,10 +424,6 @@ def plan_loop():
                 send_to_all(get_next_azkar()); sent_today.add(f"{now.date()}-18")
             if now.hour == 18 and now.minute == 15 and f"{now.date()}-1815" not in sent_today:
                 send_to_all(get_next_salawat()); sent_today.add(f"{now.date()}-1815")
-            if now.hour == 18 and now.minute == 30 and f"{now.date()}-1830" not in sent_today:
-                pz = random.choice(PUZZLES)
-                for cid in CHAT_IDS: puzzle_active[cid] = pz
-                send_to_all(pz["q"] + "\n\nيلا يا عائلة، منو يعرف الجواب؟ 🔥"); sent_today.add(f"{now.date()}-1830")
             if now.hour == 20 and now.minute == 0 and f"{now.date()}-20" not in sent_today:
                 ch = random.choice(CHALLENGES)
                 for cid in CHAT_IDS: challenge_active[cid] = ch
