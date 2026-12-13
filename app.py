@@ -456,7 +456,11 @@ def plan_loop():
                 for cid in CHAT_IDS: resolve_gold(cid, is_friday)
                 sent_today.add(f"{now.date()}-gold-res")
             if now.hour == 23 and now.minute == 30 and f"{now.date()}-2330" not in sent_today:
-                send_to_all("تصبحون على خير يا عائلتي 👑\nباجر يوم جديد وصفقة جديدة ❤️"); sent_today.add(f"{now.date()}-2330")
+                if now.weekday() == 3:
+                    send_to_all("ليلة جمعة مباركة يا عائلتي ❤️👑\n\nاليوم لا صفقات، بس سوالف بينكم\nمنو تعب؟ منو ربح؟ منو خسر؟\n\nيلا سوالفوا مع بعض، وكل واحد يطمن على الثاني ❤️\n\nبكرا الجمعة راحة، الا اذا شفت فرصة حلوة 👑\n\nمحبي يقرا كل شي بعدين ❤️")
+                else:
+                    send_to_all("تصبحون على خير يا عائلتي 👑\nباجر يوم جديد وصفقة جديدة ❤️")
+                sent_today.add(f"{now.date()}-2330")
         except: pass
         time.sleep(20)
 threading.Thread(target=plan_loop, daemon=True).start()
