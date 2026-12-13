@@ -294,6 +294,14 @@ CAPTIONS = [
     "شوف وين توصل اذا بقيت معي\nمو بس صفقة، هذي حياة كاملة",
     "هذا هو هدفنا يا عائلة 🔥\nاللي يدخل معي، ما يطلع خسران بالنهاية",
 ]
+mohby_photo_index = 0
+
+def send_mohby_photo_in_order(chat_id, reply_to=None):
+    global mohby_photo_index
+    idx = mohby_photo_index % len(PHOTOS)
+    mohby_photo_index += 1
+    send_photo(chat_id, PHOTOS[idx], CAPTIONS[idx], reply_to=reply_to)
+
 PUZZLES = [
     {"q": "حزورة محبي 👑\nشي يصعد وينزل، بس ما يتحرك؟ وش هو؟", "a": ["السعر", "سعر", "السوق", "الذهب", "الشارت"]},
     {"q": "حزورة محبي 👑\nشي تشتريه رخيص، وتبيعه غالي، واذا ما صبرت تخسر؟ وش هو؟", "a": ["الذهب", "صفقة", "التداول", "ذهب"]},
@@ -563,10 +571,15 @@ def webhook():
     if "message" in data:
         msg = data["message"]
         chat_id = str(msg.get("chat", {}).get("id", ""))
-        text = msg.get("text", "").strip()
         msg_id = msg.get("message_id")
         user = msg.get("from", {})
         if user.get("is_bot"): return "ok", 200
+        # ===== لقط الـ File ID للصور - ضفته لك هنا 👑 =====
+        if "photo" in msg:
+            fid = msg["photo"][-1]["file_id"]
+            send_msg(chat_id, f"File ID صورة:\n{fid}", reply_to=msg_id)
+            return "ok", 200
+        text = msg.get("text", "").strip()
         if "[ID:" in text: return "ok", 200
         username = user.get("username") or user.get("first_name", "صديقي")
         low = text.lower()
