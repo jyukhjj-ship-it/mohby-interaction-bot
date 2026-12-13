@@ -27,14 +27,6 @@ active_today = {}
 active_yesterday = {}
 story_points = {}
 
-def ar_text(t):
-    try:
-        import arabic_reshaper
-        from bidi.algorithm import get_display
-        return get_display(arabic_reshaper.reshape(str(t)))
-    except:
-        return str(t)
-
 def get_today_news():
     try:
         r = requests.get("https://nfs.faireconomy.media/ff_calendar_thisweek.xml", timeout=10)
@@ -66,100 +58,90 @@ def check_news_alert():
             send_to_all(f"خلص الخبر يا عائلة 👑\n\n{title} خلص\nالحين السوق بيهدى، حلل وادخل نظيف\nلا تستعجل")
             sent_today.add(f"news-after-{dt}-{title}")
 
+# === التقرير الاسبوعي - عائلة محبي - نص فقط بدون صورة - بتوقيت مكة ===
 def get_weekly_news():
     try:
         r = requests.get("https://nfs.faireconomy.media/ff_calendar_thisweek.xml", timeout=10)
         root = ET.fromstring(r.content)
         now = datetime.utcnow() + timedelta(hours=3)
         days_ar = {"Monday":"الاثنين","Tuesday":"الثلاثاء","Wednesday":"الاربعاء","Thursday":"الخميس","Friday":"الجمعة","Saturday":"السبت","Sunday":"الاحد"}
+        months_ar = {1:"يناير",2:"فبراير",3:"مارس",4:"ابريل",5:"مايو",6:"يونيو",7:"يوليو",8:"اغسطس",9:"سبتمبر",10:"اكتوبر",11:"نوفمبر",12:"ديسمبر"}
         out = []
         for e in root.findall("event"):
-            if e.findtext("country") != "USD" or e.findtext("impact") != "High":
+            if e.findtext("country") not in ["USD","GBP","EUR"] or e.findtext("impact") != "High":
                 continue
             d = datetime.strptime(e.findtext("date"), "%m-%d-%Y").date()
             if d < now.date() or (d - now.date()).days > 7:
                 continue
-            t = datetime.strptime(e.findtext("time"), "%I:%M%p")
-            day = days_ar.get(d.strftime("%A"), d.strftime("%A"))
-            out.append((day, e.findtext("title"), t.strftime("%I:%M"), "قوي جدا"))
-            if len(out) >= 5:
+            t_us = datetime.strptime(e.findtext("time"), "%I:%M%p")
+            dt_makkah = datetime.combine(d, t_us.time()) + timedelta(hours=8)
+            day = days_ar.get(dt_makkah.strftime("%A"), dt_makkah.strftime("%A"))
+            date_str = f"{day} {dt_makkah.day} {months_ar[dt_makkah.month]}"
+            h = dt_makkah.hour
+            if h < 12:
+                period = "صباحاً"
+            elif h < 15:
+                period = "عصراً"
+            else:
+                period = "مساءً"
+            time_str = dt_makkah.strftime("%I:%M") + f" {period}"
+            title = e.findtext("title")
+            trans = {
+                "Federal Funds Rate": "الفيدرالي - قرار الفائدة",
+                "Non-Farm Employment Change": "الوظائف - NFP",
+                "CPI m/m": "التضخم - CPI",
+                "Core CPI m/m": "التضخم الاساسي",
+                "Unemployment Claims": "طلبات البطالة",
+                "Retail Sales m/m": "مبيعات التجزئة",
+                "GDP q/q": "الناتج المحلي GDP",
+                "ISM Manufacturing PMI": "مؤشر مديري المشتريات",
+                "Official Bank Rate": "قرار الفائدة البريطاني",
+            }
+            for k,v in trans.items():
+                if k.lower() in title.lower():
+                    title = v
+                    break
+            out.append((date_str, title, time_str))
+            if len(out) >= 12:
                 break
         if not out:
-            out = [("الثلاثاء","الفيدرالي - الفائدة","09:00 مساء","قوي جدا"),("الاربعاء","الوظائف NFP","03:30 عصرا","قوي"),("الخميس","التضخم CPI","03:30 عصرا","قوي")]
+            out = [("الثلاثاء 16 ديسمبر","الفيدرالي - قرار الفائدة","09:00 مساءً"),("الاربعاء 17 ديسمبر","الوظائف - NFP","03:30 عصراً"),("الخميس 18 ديسمبر","التضخم - CPI","03:30 عصراً")]
         return out
     except:
-        return [("الثلاثاء","الفيدرالي - الفائدة","09:00 مساء","قوي جدا"),("الاربعاء","الوظائف NFP","03:30 عصرا","قوي"),("الخميس","التضخم CPI","03:30 عصرا","قوي")]
-
-def make_weekly_image(news_list):
-    from PIL import Image, ImageDraw, ImageFont
-    W, H = 1080, 1350
-    img = Image.new("RGB", (W, H), (15, 12, 8))
-    d = ImageDraw.Draw(img)
-    for y in range(H):
-        c = int(15 + y*0.01)
-        d.line([(0, y), (W, y)], fill=(c, c-3, 5))
-    d.rectangle([20, 20, W-20, H-20], outline=(212,175,55), width=4)
-    d.rectangle([35, 35, W-35, H-35], outline=(212,175,55), width=1)
-    try:
-        f_title = ImageFont.truetype("Cairo-Bold.ttf", 62)
-        f_sub = ImageFont.truetype("Cairo-Bold.ttf", 38)
-        f_row = ImageFont.truetype("Cairo-Bold.ttf", 30)
-        f_foot = ImageFont.truetype("Cairo-Bold.ttf", 52)
-    except:
-        f_title = ImageFont.load_default()
-        f_sub = f_title; f_row = f_title; f_foot = f_title
-    d.text((W//2, 110), ar_text("التقرير الأسبوعي"), font=f_title, fill=(212,175,55), anchor="mm")
-    d.text((W//2, 190), ar_text("عائلة محبي - أهم أخبار الذهب"), font=f_sub, fill=(255,255,255), anchor="mm")
-    d.text((W//2, 260), "👑", font=f_title, fill=(212,175,55), anchor="mm")
-    y = 340
-    d.rectangle([50, y, W-50, y+70], fill=(212,175,55))
-    d.text((W-110, y+35), ar_text("اليوم"), font=f_row, fill=(0,0,0), anchor="mm")
-    d.text((W//2, y+35), ar_text("الخبر"), font=f_row, fill=(0,0,0), anchor="mm")
-    d.text((140, y+35), ar_text("التأثير"), font=f_row, fill=(0,0,0), anchor="mm")
-    y += 70
-    for day, news, t, impact in news_list:
-        d.rectangle([50, y, W-50, y+95], outline=(212,175,55), width=2)
-        d.text((W-110, y+48), ar_text(day), font=f_row, fill=(255,255,255), anchor="mm")
-        d.text((W//2, y+48), ar_text(f"{news} - {t}"), font=f_row, fill=(255,255,255), anchor="mm")
-        col = (255,60,60) if "جدا" in impact else (255,165,0)
-        d.ellipse([115, y+32, 145, y+62], fill=col)
-        d.text((90, y+48), ar_text(impact), font=f_row, fill=(255,255,255), anchor="mm")
-        y += 95
-    y += 20
-    d.text((W//2, y+30), ar_text("لا تدخل وقت الخبر - انتظر السوق يهدى"), font=f_sub, fill=(212,175,55), anchor="mm")
-    d.rectangle([180, H-190, W-180, H-90], fill=(212,175,55))
-    d.text((W//2, H-140), "@Lovers6777", font=f_foot, fill=(0,0,0), anchor="mm")
-    d.text((W//2, H-60), ar_text("عائلة محبي"), font=f_row, fill=(212,175,55), anchor="mm")
-    img.save("weekly.png")
-    return "weekly.png"
-
-# === تصليح ارسال الصورة + تقرير يدوي ===
-def send_photo_file(chat_id, file_path, caption):
-    url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendPhoto"
-    try:
-        with open(file_path, "rb") as f:
-            files = {"photo": f}
-            data = {"chat_id": chat_id, "caption": caption, "parse_mode": "HTML"}
-            requests.post(url, data=data, files=files, timeout=30)
-        return True
-    except Exception as e:
-        print(f"photo file error: {e}")
-        return False
+        return [("الثلاثاء 16 ديسمبر","الفيدرالي - قرار الفائدة","09:00 مساءً"),("الاربعاء 17 ديسمبر","الوظائف - NFP","03:30 عصراً"),("الخميس 18 ديسمبر","التضخم - CPI","03:30 عصراً")]
 
 def send_weekly_report_to(chat_id):
     news = get_weekly_news()
-    txt_lines = []
-    for day, n, t, imp in news:
-        txt_lines.append(f"{day} - {n} - {t} - {imp}")
-    caption = "تقرير اخبار الاسبوع يا عائلة 👑\n\n" + "\n".join(txt_lines) + "\n\nلا تدخلون وقت الخبر، انتظروا السوق يهدى\n\n@Lovers6777"
-    try:
-        path = make_weekly_image(news)
-        ok = send_photo_file(chat_id, path, caption)
-        if not ok:
-            send_msg(chat_id, caption)
-    except Exception as e:
-        print(f"weekly error: {e}")
-        send_msg(chat_id, caption)
+    grouped = {}
+    for date_str, title, time_str in news:
+        if date_str not in grouped:
+            grouped[date_str] = []
+        grouped[date_str].append((title, time_str))
+    lines = []
+    for date_str, items in grouped.items():
+        lines.append(f"📅 {date_str}")
+        for title, time_str in items:
+            lines.append(f"🕘 {time_str} - {title} ⭐⭐⭐")
+        lines.append("")
+    body = "\n".join(lines)
+    msg = f"""👑 عائلة محبي - التقرير الأسبوعي 👑
+أخبار الذهب - الأجندة الاقتصادية
+🕋 بتوقيت مكة المكرمة
+
+@Lovers6777
+
+━━━━━━━━━━━━━━━
+
+{body}━━━━━━━━━━━━━━━
+
+⚠️ لا تدخل وقت الخبر
+انتظر السوق يهدى، بعدين حلل وادخل نظيف
+
+❤️ انت بعائلة محبي، انت بأمان
+عائلتك معك، محبي معك
+
+👑 @Lovers6777"""
+    send_msg(chat_id, msg)
 
 def send_weekly_report():
     for cid in CHAT_IDS:
@@ -631,7 +613,6 @@ def webhook():
         story_points[username]["count"] += 1
         story_points[username]["display"] = get_display(user)
         low = text.lower()
-        # === امر يدوي - التقرير الاسبوعي ===
         if low in ["تقرير", "التقرير", "التقرير الاسبوعي", "تقرير الاسبوعي", "تقرير اخبار", "تقرير الاسبوع"]:
             send_weekly_report_to(chat_id)
             return "ok", 200
