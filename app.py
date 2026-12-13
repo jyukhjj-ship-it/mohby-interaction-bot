@@ -27,7 +27,6 @@ active_today = {}
 active_yesterday = {}
 story_points = {}
 
-# === اخبار + تقرير اسبوعي ===
 def ar_text(t):
     try:
         import arabic_reshaper
@@ -81,7 +80,6 @@ def get_weekly_news():
             if d < now.date() or (d - now.date()).days > 7:
                 continue
             t = datetime.strptime(e.findtext("time"), "%I:%M%p")
-            # تحويل بتوقيت السعودية تقريبي +7 ساعات عن توقيت الخبر الاصلي
             day = days_ar.get(d.strftime("%A"), d.strftime("%A"))
             out.append((day, e.findtext("title"), t.strftime("%I:%M"), "قوي جدا"))
             if len(out) >= 5:
@@ -97,11 +95,9 @@ def make_weekly_image(news_list):
     W, H = 1080, 1350
     img = Image.new("RGB", (W, H), (15, 12, 8))
     d = ImageDraw.Draw(img)
-    # خلفية ذهبية فخمة - تدرج
     for y in range(H):
         c = int(15 + y*0.01)
         d.line([(0, y), (W, y)], fill=(c, c-3, 5))
-    # اطار ذهبي
     d.rectangle([20, 20, W-20, H-20], outline=(212,175,55), width=4)
     d.rectangle([35, 35, W-35, H-35], outline=(212,175,55), width=1)
     try:
@@ -114,10 +110,8 @@ def make_weekly_image(news_list):
         f_sub = f_title; f_row = f_title; f_foot = f_title
     d.text((W//2, 110), ar_text("التقرير الأسبوعي"), font=f_title, fill=(212,175,55), anchor="mm")
     d.text((W//2, 190), ar_text("عائلة محبي - أهم أخبار الذهب"), font=f_sub, fill=(255,255,255), anchor="mm")
-    # تاج ذهبي نص
     d.text((W//2, 260), "👑", font=f_title, fill=(212,175,55), anchor="mm")
     y = 340
-    # هيدر
     d.rectangle([50, y, W-50, y+70], fill=(212,175,55))
     d.text((W-110, y+35), ar_text("اليوم"), font=f_row, fill=(0,0,0), anchor="mm")
     d.text((W//2, y+35), ar_text("الخبر"), font=f_row, fill=(0,0,0), anchor="mm")
@@ -131,25 +125,46 @@ def make_weekly_image(news_list):
         d.ellipse([115, y+32, 145, y+62], fill=col)
         d.text((90, y+48), ar_text(impact), font=f_row, fill=(255,255,255), anchor="mm")
         y += 95
-    # نصيحة
     y += 20
     d.text((W//2, y+30), ar_text("لا تدخل وقت الخبر - انتظر السوق يهدى"), font=f_sub, fill=(212,175,55), anchor="mm")
-    # حقوقك
     d.rectangle([180, H-190, W-180, H-90], fill=(212,175,55))
     d.text((W//2, H-140), "@Lovers6777", font=f_foot, fill=(0,0,0), anchor="mm")
     d.text((W//2, H-60), ar_text("عائلة محبي"), font=f_row, fill=(212,175,55), anchor="mm")
     img.save("weekly.png")
     return "weekly.png"
 
-def send_weekly_report():
+# === تصليح ارسال الصورة + تقرير يدوي ===
+def send_photo_file(chat_id, file_path, caption):
+    url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendPhoto"
     try:
-        news = get_weekly_news()
-        path = make_weekly_image(news)
-        for cid in CHAT_IDS:
-            send_photo(cid, path, "تقرير اخبار الاسبوع يا عائلة 👑\n\nهالاسبوع عندنا اخبار قوية، انتبهوا\nلا تدخلون وقت الخبر، انتظروا السوق يهدى\n\n@Lovers6777")
-            time.sleep(1)
+        with open(file_path, "rb") as f:
+            files = {"photo": f}
+            data = {"chat_id": chat_id, "caption": caption, "parse_mode": "HTML"}
+            requests.post(url, data=data, files=files, timeout=30)
+        return True
     except Exception as e:
-        send_to_all(f"تقرير اخبار الاسبوع يا عائلة 👑\n\nهالاسبوع عندنا اخبار قوية على الدولار\nانتبهوا للفيدرالي والوظائف والتضخم\nلا تدخلون وقت الخبر\n\n@Lovers6777")
+        print(f"photo file error: {e}")
+        return False
+
+def send_weekly_report_to(chat_id):
+    news = get_weekly_news()
+    txt_lines = []
+    for day, n, t, imp in news:
+        txt_lines.append(f"{day} - {n} - {t} - {imp}")
+    caption = "تقرير اخبار الاسبوع يا عائلة 👑\n\n" + "\n".join(txt_lines) + "\n\nلا تدخلون وقت الخبر، انتظروا السوق يهدى\n\n@Lovers6777"
+    try:
+        path = make_weekly_image(news)
+        ok = send_photo_file(chat_id, path, caption)
+        if not ok:
+            send_msg(chat_id, caption)
+    except Exception as e:
+        print(f"weekly error: {e}")
+        send_msg(chat_id, caption)
+
+def send_weekly_report():
+    for cid in CHAT_IDS:
+        send_weekly_report_to(cid)
+        time.sleep(1)
 
 DUA_NAMES_B = [
     "🤲 دعاء اليوم لـ {name} 👑\n\nاللهم ارزق {name} رزقاً حلالاً طيباً\nاللهم افتح له ابواب الرزق وبارك له في يومه\nاللهم صل وسلم على نبينا محمد ﷺ\n\nقولوا آمين لـ {name} ❤️",
@@ -569,7 +584,6 @@ def plan_loop():
                 sent_today.add(f"{now.date()}-story")
             if now.hour == 21 and now.minute == 0 and f"{now.date()}-21" not in sent_today:
                 send_to_all(get_next_salawat()); sent_today.add(f"{now.date()}-21")
-            # === تقرير الاسبوع - كل احد 9:30 - تصميم 1 ===
             if now.weekday() == 6 and now.hour == 21 and now.minute == 35 and f"{now.date()}-weekly" not in sent_today:
                 send_weekly_report()
                 sent_today.add(f"{now.date()}-weekly")
@@ -590,7 +604,6 @@ def plan_loop():
                 else:
                     send_to_all("تصبحون على خير يا عائلتي 👑\nباجر يوم جديد وصفقة جديدة ❤️")
                 sent_today.add(f"{now.date()}-2330")
-            # تنبيه اخبار - كل دقيقة يشيك
             check_news_alert()
         except: pass
         time.sleep(20)
@@ -618,6 +631,10 @@ def webhook():
         story_points[username]["count"] += 1
         story_points[username]["display"] = get_display(user)
         low = text.lower()
+        # === امر يدوي - التقرير الاسبوعي ===
+        if low in ["تقرير", "التقرير", "التقرير الاسبوعي", "تقرير الاسبوعي", "تقرير اخبار", "تقرير الاسبوع"]:
+            send_weekly_report_to(chat_id)
+            return "ok", 200
         if low in ["صاعد", "نازل"] and chat_id in gold_pred_active:
             uid = str(user.get("id")); display = get_display(user)
             if chat_id in gold_pred: gold_pred[chat_id]["preds"][uid] = {"choice": low, "display": display}
