@@ -56,11 +56,12 @@ def check_news_alert():
     now = datetime.utcnow() + timedelta(hours=3)
     for dt, title in news:
         diff = (dt - now).total_seconds() / 60
+        # تنبيه قبل نص ساعة - بحب وخوف عليهم
         if 25 <= diff <= 35 and f"news-{dt}-{title}" not in sent_today:
-            send_to_all(f"⚠️ تنبيه خبر قوي يا عائلة 👑\n\nالخبر: {title}\nالوقت: اليوم الساعة {dt.strftime('%I:%M %p')}\nالتأثير: قوي جدا على الذهب 🔥\n\nلا تدخل قبل الخبر، انتظر السوق يهدى\nاللي يدخل وقت الخبر يخسر من السبريد")
+            send_to_all(f"حبيبي يا عائلة، اسمعوني زين 👑❤️\n\nباقي نص ساعة بس على خبر قوي\n\nالخبر: {title}\nالوقت: اليوم الساعة {dt.strftime('%I:%M %p')}\n\nانا اقولكم هالكلام لاني احبكم واخاف عليكم والله\nلا تدخلون الحين، لا تتهورون\nانتظروا، انا معكم، انا جنبكم\n\nاللي يحبني يسمع كلامي، لا تدخل قبل الخبر\nفلوسك غالية علي، وانت اغلى من الفلوس عندي ❤️\n\nخلكم معي، وبعد الخبر بندخل نظيف مع بعض 👑")
             sent_today.add(f"news-{dt}-{title}")
         if -15 <= diff <= -5 and f"news-after-{dt}-{title}" not in sent_today:
-            send_to_all(f"خلص الخبر يا عائلة 👑\n\n{title} خلص\nالحين السوق بيهدى، حلل وادخل نظيف\nلا تستعجل")
+            send_to_all(f"خلص الخبر يا عائلتي الحلوة 👑❤️\n\n{title} خلص\n\nشفتوا؟ انا قلت لكم انتظروا، عشان احبكم\nالحين السوق بيهدى، تعالوا نحلل مع بعض بهدوء\n\nانا معكم، لا تخافون، عائلتكم معكم\nلا تستعجلون، محبي معكم دايم ❤️👑")
             sent_today.add(f"news-after-{dt}-{title}")
 
 # === التقرير الأسبوعي الملكي + اليومي - عائلة محبي - بتوقيت مكة - نجوم - مصلح ===
@@ -80,7 +81,6 @@ def get_weekly_news():
                 continue
             t_us = datetime.strptime(e.findtext("time"), "%I:%M%p")
             dt_makkah = datetime.combine(d, t_us.time()) + timedelta(hours=8)
-            # التاريخ يبقى على تاريخ الخبر الاصلي عشان ما يقلب اليوم
             day = days_ar.get(d.strftime("%A"), d.strftime("%A"))
             date_str = f"{day} {d.day} {months_ar[d.month]}"
             h = dt_makkah.hour
@@ -123,7 +123,6 @@ def send_weekly_report_to(chat_id):
     for date_str, items in grouped.items():
         lines.append(f"📅 {date_str}")
         for title, time_str, stars in items:
-            # سطرين عشان ما ينكسر الكلام
             lines.append(f"{stars} | {time_str}")
             lines.append(f"{title}")
             lines.append("")
@@ -205,7 +204,6 @@ def send_daily_report_to(chat_id):
             return
         lines = []
         for time_str, title, stars, curr in today_list:
-            # سطرين عشان ما ينكسر
             lines.append(f"{stars} | {time_str} - {curr}")
             lines.append(f"{title}")
             lines.append("")
@@ -621,7 +619,9 @@ def plan_loop():
             if now.hour == 7 and now.minute == 0 and f"{now.date()}-7" not in sent_today:
                 send_to_all(get_next_dua()); time.sleep(2); send_voice_to_all(); sent_today.add(f"{now.date()}-7")
             if now.hour == 8 and now.minute == 15 and f"{now.date()}-daily-report" not in sent_today:
-                send_daily_report()
+                # السبت والاحد الصبح ما يرسل اليومي - السبت 5 والاحد 6
+                if now.weekday() not in [5, 6]:
+                    send_daily_report()
                 sent_today.add(f"{now.date()}-daily-report")
             if now.hour == 9 and now.minute == 0 and f"{now.date()}-9dua" not in sent_today:
                 if active_today:
