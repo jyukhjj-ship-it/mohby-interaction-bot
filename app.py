@@ -26,6 +26,9 @@ dua_index = 0
 active_today = {}
 active_yesterday = {}
 story_points = {}
+# === انا اتذكرك - النسخة الخفيفة ===
+last_seen = {}
+missed_sent = set()
 last_gold_price = {"price": 4339.40}
 WEEKLY_PHOTO = "AgACAgQAAx0CfOkw8gACCsVrHu7MrW2wJ07o9oGq3zFEeoFzsgACeBFrG-t_-FBJKz6vYjWqLwEAAwIAA3kAAz0E"
 DAILY_PHOTO = WEEKLY_PHOTO
@@ -460,6 +463,26 @@ def plan_loop():
                 send_to_all(pz["q"] + "\n\nيلا يا عائلة، منو يعرف الجواب؟ 🔥"); sent_today.add(f"{now.date()}-game")
             if now.hour == 18 and now.minute == 0 and f"{now.date()}-18" not in sent_today:
                 send_to_all(get_next_azkar()); sent_today.add(f"{now.date()}-18")
+            # === انا اتذكرك - نسخة خفيفة - الساعة 6:05 ===
+            if now.hour == 18 and now.minute == 5 and f"{now.date()}-missed" not in sent_today:
+                missed_msgs = [
+                    "@{u} افتقدناك هاليومين ❤️ طمنا عليك، ان شاء الله بخير",
+                    "@{u} وينك حبيبي؟ القروب ناقصك، طمنا عليك 👑",
+                    "@{u} اشتقت لك يا بطل ❤️ ان شاء الله امورك طيبة، تعال سولف معنا",
+                    "@{u} عسى ما شر؟ غايب عنا، طمنا عليك يا بطل 🌸",
+                ]
+                count_missed = 0
+                for uname, last in list(last_seen.items()):
+                    if count_missed >= 2:
+                        break
+                    if uname in missed_sent:
+                        continue
+                    if (now - last).total_seconds() > 3 * 24 * 3600:
+                        send_to_all(random.choice(missed_msgs).format(u=uname))
+                        missed_sent.add(uname)
+                        count_missed += 1
+                        time.sleep(2)
+                sent_today.add(f"{now.date()}-missed")
             if now.hour == 18 and now.minute == 15 and f"{now.date()}-1815" not in sent_today:
                 send_to_all(get_next_salawat()); sent_today.add(f"{now.date()}-1815")
             if now.hour == 20 and now.minute == 0 and f"{now.date()}-20" not in sent_today:
@@ -524,7 +547,11 @@ def webhook():
         story_points[username]["count"] += 1
         story_points[username]["display"] = get_display(user)
         low = text.lower()
-        # === الرتب - نحسب كل رسالة من اول شي، عشان ما تضيع ===
+        # === انا اتذكرك - نسجل متى اخر مرة سوالف ===
+        last_seen[username] = datetime.utcnow() + timedelta(hours=3)
+        if username in missed_sent:
+            missed_sent.remove(username)
+        # === الرتب - نحسب كل رسالة من اول شي ===
         is_new = username not in members
         if is_new:
             members[username] = {"count": 1}
@@ -536,7 +563,6 @@ def webhook():
             members[username]["count"] += 1
             cnt = members[username]["count"]
             msg_count += 1
-            # اذا وصل رتبة جديدة - نرسلها على طول، مو بعد 45 رسالة
             if cnt in [7, 30, 100]:
                 send_msg(chat_id, f"مبروك @{username} 👑\nصرت {get_rank(cnt)}", reply_to=msg_id)
         if low in ["تقرير", "التقرير", "التقرير الاسبوعي", "تقرير الاسبوعي", "تقرير اخبار", "تقرير الاسبوع"]:
