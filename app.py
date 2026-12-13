@@ -27,6 +27,11 @@ active_today = {}
 active_yesterday = {}
 story_points = {}
 
+# === الصورة الثابتة - التقرير الملكي - بدون ثور ===
+WEEKLY_PHOTO = "AgACAgQAAx0CfOkw8gACCsVrHu7MrW2wJ07o9oGq3zFEeoFzsgACeBFrG-t_-FBJKz6vYjWqLwEAAwIAA3kAAz0E"
+DAILY_PHOTO = WEEKLY_PHOTO
+CHANNEL_LINK = "https://t.me/+mNLq4Ugf-IQ2MjNk"
+
 def get_today_news():
     try:
         r = requests.get("https://nfs.faireconomy.media/ff_calendar_thisweek.xml", timeout=10)
@@ -58,7 +63,7 @@ def check_news_alert():
             send_to_all(f"خلص الخبر يا عائلة 👑\n\n{title} خلص\nالحين السوق بيهدى، حلل وادخل نظيف\nلا تستعجل")
             sent_today.add(f"news-after-{dt}-{title}")
 
-# === التقرير الاسبوعي - عائلة محبي - نص فقط بدون صورة - بتوقيت مكة ===
+# === التقرير الأسبوعي الملكي + اليومي - عائلة محبي - بتوقيت مكة - نجوم ===
 def get_weekly_news():
     try:
         r = requests.get("https://nfs.faireconomy.media/ff_calendar_thisweek.xml", timeout=10)
@@ -68,7 +73,7 @@ def get_weekly_news():
         months_ar = {1:"يناير",2:"فبراير",3:"مارس",4:"ابريل",5:"مايو",6:"يونيو",7:"يوليو",8:"اغسطس",9:"سبتمبر",10:"اكتوبر",11:"نوفمبر",12:"ديسمبر"}
         out = []
         for e in root.findall("event"):
-            if e.findtext("country") not in ["USD","GBP","EUR"] or e.findtext("impact") != "High":
+            if e.findtext("country") not in ["USD","GBP","EUR"] or e.findtext("impact") not in ["High","Medium"]:
                 continue
             d = datetime.strptime(e.findtext("date"), "%m-%d-%Y").date()
             if d < now.date() or (d - now.date()).days > 7:
@@ -78,14 +83,10 @@ def get_weekly_news():
             day = days_ar.get(dt_makkah.strftime("%A"), dt_makkah.strftime("%A"))
             date_str = f"{day} {dt_makkah.day} {months_ar[dt_makkah.month]}"
             h = dt_makkah.hour
-            if h < 12:
-                period = "صباحاً"
-            elif h < 15:
-                period = "عصراً"
-            else:
-                period = "مساءً"
+            period = "صباحاً" if h < 12 else "عصراً" if h < 15 else "مساءً"
             time_str = dt_makkah.strftime("%I:%M") + f" {period}"
             title = e.findtext("title")
+            stars = "⭐⭐⭐" if e.findtext("impact") == "High" else "⭐⭐"
             trans = {
                 "Federal Funds Rate": "الفيدرالي - قرار الفائدة",
                 "Non-Farm Employment Change": "الوظائف - NFP",
@@ -101,34 +102,32 @@ def get_weekly_news():
                 if k.lower() in title.lower():
                     title = v
                     break
-            out.append((date_str, title, time_str))
-            if len(out) >= 12:
+            out.append((date_str, title, time_str, stars))
+            if len(out) >= 15:
                 break
         if not out:
-            out = [("الثلاثاء 16 ديسمبر","الفيدرالي - قرار الفائدة","09:00 مساءً"),("الاربعاء 17 ديسمبر","الوظائف - NFP","03:30 عصراً"),("الخميس 18 ديسمبر","التضخم - CPI","03:30 عصراً")]
+            out = [("الثلاثاء 16 ديسمبر","الفيدرالي - قرار الفائدة","09:00 مساءً","⭐⭐⭐"),("الاربعاء 17 ديسمبر","الوظائف - NFP","03:30 عصراً","⭐⭐⭐"),("الخميس 18 ديسمبر","التضخم - CPI","03:30 عصراً","⭐⭐⭐")]
         return out
     except:
-        return [("الثلاثاء 16 ديسمبر","الفيدرالي - قرار الفائدة","09:00 مساءً"),("الاربعاء 17 ديسمبر","الوظائف - NFP","03:30 عصراً"),("الخميس 18 ديسمبر","التضخم - CPI","03:30 عصراً")]
+        return [("الثلاثاء 16 ديسمبر","الفيدرالي - قرار الفائدة","09:00 مساءً","⭐⭐⭐"),("الاربعاء 17 ديسمبر","الوظائف - NFP","03:30 عصراً","⭐⭐⭐"),("الخميس 18 ديسمبر","التضخم - CPI","03:30 عصراً","⭐⭐⭐")]
 
 def send_weekly_report_to(chat_id):
     news = get_weekly_news()
     grouped = {}
-    for date_str, title, time_str in news:
+    for date_str, title, time_str, stars in news:
         if date_str not in grouped:
             grouped[date_str] = []
-        grouped[date_str].append((title, time_str))
+        grouped[date_str].append((title, time_str, stars))
     lines = []
     for date_str, items in grouped.items():
         lines.append(f"📅 {date_str}")
-        for title, time_str in items:
-            lines.append(f"🕘 {time_str} - {title} ⭐⭐⭐")
+        for title, time_str, stars in items:
+            lines.append(f"{stars} | {time_str} - {title}")
         lines.append("")
     body = "\n".join(lines)
-    msg = f"""👑 عائلة محبي - التقرير الأسبوعي 👑
-أخبار الذهب - الأجندة الاقتصادية
+    caption = f"""👑 عائلة محبي - التقرير الأسبوعي الملكي 👑
+أهم أخبار الفوركس لهذا الأسبوع
 🕋 بتوقيت مكة المكرمة
-
-@Lovers6777
 
 ━━━━━━━━━━━━━━━
 
@@ -138,14 +137,103 @@ def send_weekly_report_to(chat_id):
 انتظر السوق يهدى، بعدين حلل وادخل نظيف
 
 ❤️ انت بعائلة محبي، انت بأمان
-عائلتك معك، محبي معك
+عائلتك معك، محبي معك 🌸
 
-👑 @Lovers6777"""
-    send_msg(chat_id, msg)
+👑 @Lovers6777
+🔗 {CHANNEL_LINK}"""
+    try:
+        send_photo(chat_id, WEEKLY_PHOTO, caption)
+    except:
+        send_msg(chat_id, caption)
 
 def send_weekly_report():
     for cid in CHAT_IDS:
         send_weekly_report_to(cid)
+        time.sleep(1)
+
+def send_daily_report_to(chat_id):
+    try:
+        r = requests.get("https://nfs.faireconomy.media/ff_calendar_thisweek.xml", timeout=10)
+        root = ET.fromstring(r.content)
+        now = datetime.utcnow() + timedelta(hours=3)
+        days_ar = {"Monday":"الاثنين","Tuesday":"الثلاثاء","Wednesday":"الاربعاء","Thursday":"الخميس","Friday":"الجمعة","Saturday":"السبت","Sunday":"الاحد"}
+        months_ar = {1:"يناير",2:"فبراير",3:"مارس",4:"ابريل",5:"مايو",6:"يونيو",7:"يوليو",8:"اغسطس",9:"سبتمبر",10:"اكتوبر",11:"نوفمبر",12:"ديسمبر"}
+        today_list = []
+        for e in root.findall("event"):
+            if e.findtext("country") not in ["USD","GBP","EUR","JPY","CAD","AUD","CHF"] or e.findtext("impact") not in ["High","Medium"]:
+                continue
+            d = datetime.strptime(e.findtext("date"), "%m-%d-%Y").date()
+            if d != now.date():
+                continue
+            t_us = datetime.strptime(e.findtext("time"), "%I:%M%p")
+            dt_makkah = datetime.combine(d, t_us.time()) + timedelta(hours=8)
+            h = dt_makkah.hour
+            period = "صباحاً" if h < 12 else "عصراً" if h < 15 else "مساءً"
+            time_str = dt_makkah.strftime("%I:%M") + f" {period}"
+            stars = "⭐⭐⭐" if e.findtext("impact") == "High" else "⭐⭐"
+            today_list.append((time_str, e.findtext("title"), stars, e.findtext("country")))
+            if len(today_list) >= 10:
+                break
+        day = days_ar.get(now.strftime("%A"), now.strftime("%A"))
+        date_str = f"{day} {now.day} {months_ar[now.month]}"
+        if not today_list:
+            caption = f"""👑 عائلة محبي - التقرير اليومي 👑
+أهم أخبار الفوركس لهذا اليوم
+🕋 بتوقيت مكة المكرمة
+📅 {date_str}
+
+━━━━━━━━━━━━━━━
+
+اليوم ما فيه اخبار قوية يا عائلة ❤️
+السوق هادي، تداولوا على التحليل بس
+
+⚠️ لا تدخل وقت الخبر
+انتظر السوق يهدى، بعدين حلل وادخل نظيف
+
+❤️ انت بعائلة محبي، انت بأمان
+عائلتك معك، محبي معك 🌸
+
+👑 @Lovers6777
+🔗 {CHANNEL_LINK}"""
+            try:
+                send_photo(chat_id, DAILY_PHOTO, caption)
+            except:
+                send_msg(chat_id, caption)
+            return
+        lines = []
+        for time_str, title, stars, curr in today_list:
+            lines.append(f"{stars} | {time_str} - {title} - {curr}")
+        body = "\n".join(lines)
+        caption = f"""👑 عائلة محبي - التقرير اليومي 👑
+أهم أخبار الفوركس لهذا اليوم
+🕋 بتوقيت مكة المكرمة
+📅 {date_str}
+
+━━━━━━━━━━━━━━━
+
+{body}
+
+━━━━━━━━━━━━━━━
+
+⚠️ لا تدخل وقت الخبر
+انتظر السوق يهدى، بعدين حلل وادخل نظيف
+
+❤️ انت بعائلة محبي، انت بأمان
+عائلتك معك، محبي معك 🌸
+
+👑 @Lovers6777
+🔗 {CHANNEL_LINK}"""
+        try:
+            send_photo(chat_id, DAILY_PHOTO, caption)
+        except:
+            send_msg(chat_id, caption)
+    except Exception as e:
+        print(f"daily error: {e}")
+        send_msg(chat_id, "👑 عائلة محبي - التقرير اليومي 👑\n\nاليوم انتبهوا للاخبار القوية، لا تدخلون وقت الخبر\n\n@Lovers6777")
+
+def send_daily_report():
+    for cid in CHAT_IDS:
+        send_daily_report_to(cid)
         time.sleep(1)
 
 DUA_NAMES_B = [
@@ -528,6 +616,9 @@ def plan_loop():
                 sent_today.add(f"{now.date()}-659")
             if now.hour == 7 and now.minute == 0 and f"{now.date()}-7" not in sent_today:
                 send_to_all(get_next_dua()); time.sleep(2); send_voice_to_all(); sent_today.add(f"{now.date()}-7")
+            if now.hour == 8 and now.minute == 15 and f"{now.date()}-daily-report" not in sent_today:
+                send_daily_report()
+                sent_today.add(f"{now.date()}-daily-report")
             if now.hour == 9 and now.minute == 0 and f"{now.date()}-9dua" not in sent_today:
                 if active_today:
                     active_yesterday.clear()
@@ -615,6 +706,9 @@ def webhook():
         low = text.lower()
         if low in ["تقرير", "التقرير", "التقرير الاسبوعي", "تقرير الاسبوعي", "تقرير اخبار", "تقرير الاسبوع"]:
             send_weekly_report_to(chat_id)
+            return "ok", 200
+        if low in ["تقرير يومي", "التقرير اليومي", "تقرير اليوم"]:
+            send_daily_report_to(chat_id)
             return "ok", 200
         if low in ["صاعد", "نازل"] and chat_id in gold_pred_active:
             uid = str(user.get("id")); display = get_display(user)
