@@ -63,7 +63,7 @@ def check_news_alert():
             send_to_all(f"خلص الخبر يا عائلة 👑\n\n{title} خلص\nالحين السوق بيهدى، حلل وادخل نظيف\nلا تستعجل")
             sent_today.add(f"news-after-{dt}-{title}")
 
-# === التقرير الأسبوعي الملكي + اليومي - عائلة محبي - بتوقيت مكة - نجوم ===
+# === التقرير الأسبوعي الملكي + اليومي - عائلة محبي - بتوقيت مكة - نجوم - مصلح ===
 def get_weekly_news():
     try:
         r = requests.get("https://nfs.faireconomy.media/ff_calendar_thisweek.xml", timeout=10)
@@ -80,8 +80,9 @@ def get_weekly_news():
                 continue
             t_us = datetime.strptime(e.findtext("time"), "%I:%M%p")
             dt_makkah = datetime.combine(d, t_us.time()) + timedelta(hours=8)
-            day = days_ar.get(dt_makkah.strftime("%A"), dt_makkah.strftime("%A"))
-            date_str = f"{day} {dt_makkah.day} {months_ar[dt_makkah.month]}"
+            # التاريخ يبقى على تاريخ الخبر الاصلي عشان ما يقلب اليوم
+            day = days_ar.get(d.strftime("%A"), d.strftime("%A"))
+            date_str = f"{day} {d.day} {months_ar[d.month]}"
             h = dt_makkah.hour
             period = "صباحاً" if h < 12 else "عصراً" if h < 15 else "مساءً"
             time_str = dt_makkah.strftime("%I:%M") + f" {period}"
@@ -106,10 +107,10 @@ def get_weekly_news():
             if len(out) >= 15:
                 break
         if not out:
-            out = [("الثلاثاء 16 ديسمبر","الفيدرالي - قرار الفائدة","09:00 مساءً","⭐⭐⭐"),("الاربعاء 17 ديسمبر","الوظائف - NFP","03:30 عصراً","⭐⭐⭐"),("الخميس 18 ديسمبر","التضخم - CPI","03:30 عصراً","⭐⭐⭐")]
+            out = [("الثلاثاء 15 ديسمبر","الفيدرالي - قرار الفائدة","09:00 مساءً","⭐⭐⭐"),("الاربعاء 16 ديسمبر","الوظائف - NFP","03:30 عصراً","⭐⭐⭐"),("الخميس 17 ديسمبر","التضخم - CPI","03:30 عصراً","⭐⭐⭐")]
         return out
     except:
-        return [("الثلاثاء 16 ديسمبر","الفيدرالي - قرار الفائدة","09:00 مساءً","⭐⭐⭐"),("الاربعاء 17 ديسمبر","الوظائف - NFP","03:30 عصراً","⭐⭐⭐"),("الخميس 18 ديسمبر","التضخم - CPI","03:30 عصراً","⭐⭐⭐")]
+        return [("الثلاثاء 15 ديسمبر","الفيدرالي - قرار الفائدة","09:00 مساءً","⭐⭐⭐"),("الاربعاء 16 ديسمبر","الوظائف - NFP","03:30 عصراً","⭐⭐⭐"),("الخميس 17 ديسمبر","التضخم - CPI","03:30 عصراً","⭐⭐⭐")]
 
 def send_weekly_report_to(chat_id):
     news = get_weekly_news()
@@ -122,8 +123,10 @@ def send_weekly_report_to(chat_id):
     for date_str, items in grouped.items():
         lines.append(f"📅 {date_str}")
         for title, time_str, stars in items:
-            lines.append(f"{stars} | {time_str} - {title}")
-        lines.append("")
+            # سطرين عشان ما ينكسر الكلام
+            lines.append(f"{stars} | {time_str}")
+            lines.append(f"{title}")
+            lines.append("")
     body = "\n".join(lines)
     caption = f"""👑 عائلة محبي - التقرير الأسبوعي الملكي 👑
 أهم أخبار الفوركس لهذا الأسبوع
@@ -202,7 +205,10 @@ def send_daily_report_to(chat_id):
             return
         lines = []
         for time_str, title, stars, curr in today_list:
-            lines.append(f"{stars} | {time_str} - {title} - {curr}")
+            # سطرين عشان ما ينكسر
+            lines.append(f"{stars} | {time_str} - {curr}")
+            lines.append(f"{title}")
+            lines.append("")
         body = "\n".join(lines)
         caption = f"""👑 عائلة محبي - التقرير اليومي 👑
 أهم أخبار الفوركس لهذا اليوم
@@ -211,9 +217,7 @@ def send_daily_report_to(chat_id):
 
 ━━━━━━━━━━━━━━━
 
-{body}
-
-━━━━━━━━━━━━━━━
+{body}━━━━━━━━━━━━━━━
 
 ⚠️ لا تدخل وقت الخبر
 انتظر السوق يهدى، بعدين حلل وادخل نظيف
