@@ -22,9 +22,31 @@ weekly_points = {}
 azkar_index = 0
 salawat_index = 0
 dua_index = 0
+# === B الخفيفة - دعاء 9 صبح ===
+active_today = {}
+active_yesterday = {}
+DUA_NAMES_B = [
+    "🤲 دعاء اليوم لـ {name} 👑\n\nاللهم ارزق {name} رزقاً حلالاً طيباً\nاللهم افتح له ابواب الرزق وبارك له في يومه\nاللهم صل وسلم على نبينا محمد ﷺ\n\nقولوا آمين لـ {name} ❤️",
+    "🤲 دعاء اليوم لـ {name} 👑\n\nاللهم يا رزاق يا كريم، ارزق {name} من حيث لا يحتسب\nاللهم اجعله من الرابحين دنيا وآخرة\nاللهم صل وسلم على نبينا محمد ﷺ\n\nقولوا آمين لـ {name} ❤️",
+    "🤲 دعاء اليوم لـ {name} 👑\n\nاللهم وفق {name} ويسر امره\nاللهم اجعل اليوم يوم ربح وبركة عليه\nاللهم صل وسلم على نبينا محمد ﷺ\n\nالكل يقول آمين لـ {name} ❤️",
+]
+def get_dua_weight(cnt):
+    if cnt >= 100: return 2
+    if cnt >= 30: return 2
+    if cnt >= 7: return 1
+    return 1
+def pick_dua_winner():
+    pool = []
+    for uname, display in active_yesterday.items():
+        cnt = members.get(uname, {}).get("count", 1)
+        w = get_dua_weight(cnt)
+        pool.extend([display] * w)
+    if not pool:
+        return None
+    return random.choice(pool)
 AZKAR = ["🌿 اذكار الله 👑\n\nسبحان الله وبحمده، سبحان الله العظيم","🌿 اذكار الله 👑\n\nأستغفر الله العظيم وأتوب إليه","🌿 اذكار الله 👑\n\nلا إله إلا الله وحده لا شريك له، له الملك وله الحمد وهو على كل شيء قدير","🌿 اذكار الله 👑\n\nالحمدلله، سبحان الله، الله أكبر","🌿 اذكار الله 👑\n\nاللهم ارزقنا رزقاً حلالاً طيباً مباركاً فيه","🌿 اذكار الله 👑\n\nبسم الله الذي لا يضر مع اسمه شيء في الأرض ولا في السماء وهو السميع العليم","🌿 اذكار الله 👑\n\nلا حول ولا قوة إلا بالله","🌿 اذكار الله 👑\n\nحسبي الله لا إله إلا هو عليه توكلت وهو رب العرش العظيم","🌿 اذكار الله 👑\n\nيا حي يا قيوم برحمتك أستغيث","🌿 اذكار الله 👑\n\nاللهم إني أسألك علماً نافعاً ورزقاً طيباً وعملاً متقبلاً",]
 SALAWAT = ["🤲 صلوا على محمد 👑\n\nاللهم صل وسلم على نبينا محمد","🤲 صلوا على محمد ❤️\n\nاللهم صل على محمد وعلى آل محمد","🤲 صلوا على محمد 👑\n\nصلوا عليه وسلموا تسليماً","🤲 صلوا على محمد 🔥\n\nاللهم صل وسلم وبارك على سيدنا محمد","🤲 صلوا على محمد 🌿\n\nاللهم صل على محمد عدد ما ذكره الذاكرون","🤲 صلوا على محمد 👑\n\nاللهم صل على محمد في الأولين والآخرين","🤲 صلوا على محمد ❤️\n\nاللهم صل وسلم على نبينا محمد عدد خلقك ورضا نفسك","🤲 صلوا على محمد 👑\n\nاللهم صل على محمد عدد ما كان وعدد ما يكون",]
-DUA_RIZQ = ["🤲 دعاء الرزق يا عائلتي 👑\n\nاللهم ارزقنا رزقاً حلالاً طيباً مباركاً فيه\nاللهم افتح لنا ابواب الرزق، وبارك لنا في صفقاتنا\nقولوا آمين ❤️","🤲 دعاء الرزق يا عائلتي 👑\n\nاللهم ارزقنا من حيث لا نحتسب، وبارك لنا في يومنا\nاللهم لا تخسرنا، وعلمنا الصبر\nقولوا آمين ❤️","🤲 دعاء الرزق يا عائلتي 👑\n\nاللهم اني اسألك رزقاً واسعاً وقلباً مرتاحاً\nاللهم اجعل اليوم يوم ربح وبركة علينا كلنا\nقولوا آمين ❤️","🤲 دعاء الرزق يا عائلتي 👑\n\nيا رزاق يا كريم، ارزق عائلتي كلها\nاللهم اجعلنا من الرابحين دنيا وآخرة\nقولوا آمين ❤️",]
+DUA_RIZQ = ["🤲 دعاء الرزق يا عائلتي 👑\n\nاللهم ارزقنا رزقاً حلالاً طيباً مباركاً فيه\nاللهم افتح لنا ابواب الرزق، وبارك لنا في صفقاتنا\nقولوا آمين ❤️","🤲 دعاء الرزق يا عائلتي 👑\n\nاللهم ارزقنا من حيث لا يحتسب، وبارك لنا في يومنا\nاللهم لا تخسرنا، وعلمنا الصبر\nقولوا آمين ❤️","🤲 دعاء الرزق يا عائلتي 👑\n\nاللهم اني اسألك رزقاً واسعاً وقلباً مرتاحاً\nاللهم اجعل اليوم يوم ربح وبركة علينا كلنا\nقولوا آمين ❤️","🤲 دعاء الرزق يا عائلتي 👑\n\nيا رزاق يا كريم، ارزق عائلتي كلها\nاللهم اجعلنا من الرابحين دنيا وآخرة\nقولوا آمين ❤️",]
 DAILY_QUESTIONS = {
     5: {"q": "سؤال محبي اليوم 👑\n\nتخيل صحيت ولقيت بحسابك 1000 دولار ربح من صفقة وحدة، وش اول شي بتسويه؟\n\nأ) بسحبها\nب) بدخل صفقة اكبر\nج) بعطي اهلي منها\nد) بخليها واكمل\n\nاكتب حرفك، وعلمنا ليش اخترته؟", "replies": {"أ": "كفو، انت عاقل 👑 السحب حلو، افرح بفلوسك، تستاهل يا بطل", "ب": "طماع 😂 بس احبك، دير بالك لا تخسرها، خلك هادي", "ج": "الله يرزقك اضعافها، اللي يبر اهله ما يخسر ❤️", "د": "صبرك قوي، انت مالك طويل، استمر"}},
     6: {"q": "سؤال محبي اليوم 👑\n\nالذهب نزل 100 نقطة وانت داخل شراء، وش بتسوي؟\n\nأ) بصبر وبلتزم بالستوب\nب) بطلع بخسارة\nج) بزيد الشراء\nد) بسكر الشارت وانام\n\nاكتب حرفك", "replies": {"أ": "كفووو، هذا هو الصح 👑 الصبر مع الستوب هو اللي يحمي حسابك، انت بطل", "ب": "عادي، احيانا الطلعة الصح احسن من الخسارة الكبيرة", "ج": "قلبك قوي 🔥 بس لا تتهور", "د": "احسن شي سويته، النوم احسن من التوتر 😂"}},
@@ -370,19 +392,24 @@ def plan_loop():
         try:
             now = datetime.utcnow() + timedelta(hours=3)
             key = f"{now.date()}-{now.hour}-{now.minute}"
-            if now.minute == 0:
-                skey = f"{now.date()}-{now.hour}-zikr"
-                if skey not in sent_today:
-                    if now.hour == 7:
-                        send_to_all(get_next_dua()); time.sleep(2); send_voice_to_all(); sent_today.add(skey)
-                    elif now.hour == 10:
-                        send_to_all(get_next_azkar()); sent_today.add(skey)
-                    elif now.hour == 13:
-                        send_to_all(get_next_salawat()); sent_today.add(skey)
-                    elif now.hour == 17:
-                        send_to_all(get_next_azkar()); sent_today.add(skey)
-                    elif now.hour == 21:
-                        send_to_all(get_next_salawat()); sent_today.add(skey)
+            if now.hour == 7 and now.minute == 0 and f"{now.date()}-7" not in sent_today:
+                send_to_all(get_next_dua()); time.sleep(2); send_voice_to_all(); sent_today.add(f"{now.date()}-7")
+            if now.hour == 9 and now.minute == 0 and f"{now.date()}-9dua" not in sent_today:
+                if active_today:
+                    active_yesterday.clear()
+                    active_yesterday.update(active_today)
+                    active_today.clear()
+                winner = pick_dua_winner()
+                if winner:
+                    dua = random.choice(DUA_NAMES_B).format(name=winner)
+                    send_to_all(dua)
+                else:
+                    send_to_all("🤲 دعاء اليوم لعائلتي 👑\n\nاللهم ارزقنا كلنا رزقاً حلالاً\nاللهم صل وسلم على نبينا محمد ﷺ\nقولوا آمين ❤️")
+                sent_today.add(f"{now.date()}-9dua")
+            if now.hour == 10 and now.minute == 0 and f"{now.date()}-10" not in sent_today:
+                send_to_all(get_next_azkar()); sent_today.add(f"{now.date()}-10")
+            if now.hour == 13 and now.minute == 0 and f"{now.date()}-13" not in sent_today:
+                send_to_all(get_next_salawat()); sent_today.add(f"{now.date()}-13")
             if now.hour == 16 and now.minute == 0 and f"{now.date()}-daily" not in sent_today:
                 dq = get_daily_question()
                 for cid in CHAT_IDS: daily_active[cid] = dq
@@ -391,14 +418,22 @@ def plan_loop():
                 pz = random.choice(PUZZLES)
                 for cid in CHAT_IDS: puzzle_active[cid] = pz
                 send_to_all(pz["q"] + "\n\nيلا يا عائلة، منو يعرف الجواب؟ 🔥"); sent_today.add(f"{now.date()}-game")
-            if now.hour == 18 and now.minute == 0 and f"{key}-fast" not in sent_today:
-                w = random.choice(FAST_WORDS)
-                for cid in CHAT_IDS: fast_active[cid] = w
-                send_to_all(f"منو اسرع ⚡🔥\nاول واحد يكتب `{w}` يفوز!"); sent_today.add(f"{key}-fast")
-            if now.hour == 20 and now.minute == 0 and f"{key}-ch" not in sent_today:
+            if now.hour == 17 and now.minute == 0 and f"{now.date()}-17" not in sent_today:
+                send_to_all(get_next_azkar()); sent_today.add(f"{now.date()}-17")
+            if now.hour == 18 and now.minute == 0 and f"{now.date()}-18" not in sent_today:
+                send_to_all(get_next_azkar()); sent_today.add(f"{now.date()}-18")
+            if now.hour == 18 and now.minute == 15 and f"{now.date()}-1815" not in sent_today:
+                send_to_all(get_next_salawat()); sent_today.add(f"{now.date()}-1815")
+            if now.hour == 18 and now.minute == 30 and f"{now.date()}-1830" not in sent_today:
+                pz = random.choice(PUZZLES)
+                for cid in CHAT_IDS: puzzle_active[cid] = pz
+                send_to_all(pz["q"] + "\n\nيلا يا عائلة، منو يعرف الجواب؟ 🔥"); sent_today.add(f"{now.date()}-1830")
+            if now.hour == 20 and now.minute == 0 and f"{now.date()}-20" not in sent_today:
                 ch = random.choice(CHALLENGES)
                 for cid in CHAT_IDS: challenge_active[cid] = ch
-                send_to_all(ch + "\n\nيلا يا عائلة، منو الاسرع؟"); sent_today.add(f"{key}-ch")
+                send_to_all(ch + "\n\nيلا يا عائلة، منو الاسرع؟"); sent_today.add(f"{now.date()}-20")
+            if now.hour == 21 and now.minute == 0 and f"{now.date()}-21" not in sent_today:
+                send_to_all(get_next_salawat()); sent_today.add(f"{now.date()}-21")
             if now.hour == 23 and now.minute == 0 and f"{now.date()}-gold-pred" not in sent_today:
                 wd = now.weekday()
                 if wd in [6,0,1,2,3]:
@@ -410,8 +445,8 @@ def plan_loop():
                 is_friday = (now.weekday() == 4)
                 for cid in CHAT_IDS: resolve_gold(cid, is_friday)
                 sent_today.add(f"{now.date()}-gold-res")
-            if now.hour == 23 and now.minute == 30 and f"{key}-n" not in sent_today:
-                send_to_all("تصبحون على خير يا عائلتي 👑\nباجر يوم جديد وصفقة جديدة ❤️"); sent_today.add(f"{key}-n")
+            if now.hour == 23 and now.minute == 30 and f"{now.date()}-2330" not in sent_today:
+                send_to_all("تصبحون على خير يا عائلتي 👑\nباجر يوم جديد وصفقة جديدة ❤️"); sent_today.add(f"{now.date()}-2330")
         except: pass
         time.sleep(20)
 threading.Thread(target=plan_loop, daemon=True).start()
@@ -432,6 +467,7 @@ def webhook():
         text = msg.get("text", "").strip()
         if "[ID:" in text: return "ok", 200
         username = user.get("username") or user.get("first_name", "صديقي")
+        active_today[username] = get_display(user)
         low = text.lower()
         if low in ["صاعد", "نازل"] and chat_id in gold_pred_active:
             uid = str(user.get("id")); display = get_display(user)
@@ -491,7 +527,6 @@ def webhook():
             send_msg(chat_id, LOSS_MSG.format(u=username), reply_to=msg_id); return "ok", 200
         elif "ربحت" in text or "ربح" in text:
             send_msg(chat_id, WIN_MSG.format(u=username), reply_to=msg_id); return "ok", 200
-        # ===== طبيعي - كل 45 الى 85 رسالة - صورة + يأشر على الشخص =====
         if msg_count < next_sweet: return "ok", 200
         next_sweet = msg_count + random.randint(45, 85)
         user_id = user.get("id"); first_name = user.get("first_name", "بطل")
