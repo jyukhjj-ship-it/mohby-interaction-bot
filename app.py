@@ -279,20 +279,20 @@ def send_weekly_champion(chat_id):
     weekly_points[chat_id] = {}
 
 PHOTOS = [
-    "https://i.pinimg.com/originals/6c/8a/75/6c8a7532b52d4ea0ec2384c1180f0191.png",
-    "https://steemitimages.com/p/3W72119s5BjVs3Hye1oHX44R9EcpQD5C9xXzj68nJaq3CeFAW22BsLrsLcqBi5so9viJ9SWuArhD3cnCXZuusQTjohEcZ9kXTemQgPHBqdj6WGKsd4N3MY?mode=fit&format=match&width=640&height=480",
-    "https://images.pexels.com/photos/29336321/pexels-photo-29336321/free-photo-of-stack-of-gold-bars-with-money-background.jpeg?auto=compress&cs=tinysrgb&w=600",
-    "https://www.factinate.com/storage/app/media/factinate/2019/05/shutterstock_1158453706.jpg",
-    "https://i.pinimg.com/originals/e4/53/ea/e453ea14199702ac749e0ed3cc2512b5.jpg",
-    "https://d4n0y8dshd77z.cloudfront.net/avatars/3640669/photo_2025-06-09_10-39-13-3fef6b14c4c5.jpg",
+    "AgACAgQAAxkBAAMbax3-FMkxqjPJ_Plzrzvri4khqOIAAmgTaxvAU_FQwxrTp750ZJABAAMCAAN5AAM9BA",
+    "AgACAgQAAxkBAAMdax3-KkdBnrQoTbqzrp03xbYn248AAmkTaxvAU_FQKP6FpSHgIksBAAMCAAN5AAM9BA",
+    "AgACAgQAAxkBAAMfax3-N2bWOdriO-Gh74GWVVJ-SCkAAmoTaxvAU_FQE-Uuc4tKeNABAAMCAAN5AAM9BA",
+    "AgACAgQAAxkBAAMhax3-WpU1EDnxBDkzCWnvixv71xYAAmsTaxvAU_FQcQfL-l5otS4BAAMCAAN5AAM9BA",
+    "AgACAgQAAxkBAAMjax3-faDzv34OFW7vyinr0VK5haYAAmwTaxvAU_FQ-RMnG3GwKS4BAAMCAAN5AAM9BA",
+    "AgACAgQAAxkBAAMlax3-jE9NgmeJhHbR0EdGLRtXjAUAAm0TaxvAU_FQAflli2WcesUBAAMCAAN5AAM9BA",
 ]
 CAPTIONS = [
-    "هذا اللي ينتظرك مع عائلة محبي 👑\nاللي يصبر معي، بيوصل هنا، مو كلام، هذا وعد",
-    "الذهب يحب اللي يفهمه\nوانت قاعد تتعلمه معي خطوة خطوة، خلك معي",
-    "هذي نتيجة الصبر، مو الحظ\nانت من عائلتي، يعني انت صبور، وبتوصل",
-    "عائلة محبي ما ترضى بالقليل 👑\nهدفنا كبير، وانت جزء منه",
-    "شوف وين توصل اذا بقيت معي\nمو بس صفقة، هذي حياة كاملة",
-    "هذا هو هدفنا يا عائلة 🔥\nاللي يدخل معي، ما يطلع خسران بالنهاية",
+    "هذا مكانك معنا يا عائلة 👑\nخلك معي، خطوة خطوة، وانا معك لين توصل",
+    "انا ما ابي منك شي، ابي اشوفك ناجح\nخلك بالقروب، لا تطلع، عائلتك هنا ❤️",
+    "اللي يدخل عائلة محبي، ما يطلع\nلان هنا مو بس تداول، هنا ناس تحبك",
+    "انت مو رقم عندي، انت اخوي\nاذا تعبت، تعال كلمني، انا موجود",
+    "شوف وين وصلنا مع بعض\nتخيل وين بنوصل اذا كملنا مع بعض 👑",
+    "لا تروح بعيد، مكانك هنا\nالقروب بدونك ناقص، والله ❤️",
 ]
 mohby_photo_index = 0
 
