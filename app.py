@@ -144,46 +144,40 @@ def translate_news(title):
     if "fomc" in t: return "اجتماع الفيدرالي"
     if "pmi" in t: return "مؤشر مديري المشتريات"
     return title
+# === الاسبوعي - معدل - يجيب من ملفين عشان ما يطلع فاضي ===
 def get_weekly_news():
-    try:
-        r = requests.get("https://nfs.faireconomy.media/ff_calendar_thisweek.xml", timeout=10)
-        root = ET.fromstring(r.content)
-        now = datetime.utcnow() + timedelta(hours=3)
-        days_ar = {"Monday":"الاثنين","Tuesday":"الثلاثاء","Wednesday":"الاربعاء","Thursday":"الخميس","Friday":"الجمعة","Saturday":"السبت","Sunday":"الاحد"}
-        months_ar = {1:"يناير",2:"فبراير",3:"مارس",4:"ابريل",5:"مايو",6:"يونيو",7:"يوليو",8:"اغسطس",9:"سبتمبر",10:"اكتوبر",11:"نوفمبر",12:"ديسمبر"}
-        all_events = []
-        for e in root.findall("event"):
-            if e.findtext("country") not in ["USD","GBP","EUR"]: continue
-            if e.findtext("impact") not in ["High","Medium"]: continue
-            try: d = datetime.strptime(e.findtext("date"), "%m-%d-%Y").date()
-            except: continue
-            t_us = datetime.strptime(e.findtext("time"), "%I:%M%p")
-            dt_makkah = to_makkah(d, t_us)
-            day = days_ar.get(d.strftime("%A"), d.strftime("%A"))
-            date_str = f"{day} {d.day} {months_ar[d.month]}"
-            h = dt_makkah.hour
-            period = "صباحا" if h < 12 else "عصرا" if h < 15 else "مساء"
-            time_str = dt_makkah.strftime("%I:%M") + f" {period}"
-            title = translate_news(e.findtext("title"))
-            stars = "⭐⭐⭐" if e.findtext("impact") == "High" else "⭐⭐"
-            all_events.append((d, date_str, title, time_str, stars))
-        out = []
-        for d, date_str, title, time_str, stars in all_events:
-            if d < now.date() or (d - now.date()).days > 7: continue
-            out.append((date_str, title, time_str, stars))
-            if len(out) >= 15: break
-        if not out:
-            all_events.sort(key=lambda x: x[0])
-            for d, date_str, title, time_str, stars in all_events:
+    days_ar = {"Monday":"الاثنين","Tuesday":"الثلاثاء","Wednesday":"الاربعاء","Thursday":"الخميس","Friday":"الجمعة","Saturday":"السبت","Sunday":"الاحد"}
+    months_ar = {1:"يناير",2:"فبراير",3:"مارس",4:"ابريل",5:"مايو",6:"يونيو",7:"يوليو",8:"اغسطس",9:"سبتمبر",10:"اكتوبر",11:"نوفمبر",12:"ديسمبر"}
+    now = datetime.utcnow() + timedelta(hours=3)
+    all_out = []
+    urls = ["https://nfs.faireconomy.media/ff_calendar_thisweek.xml", "https://nfs.faireconomy.media/ff_calendar_nextweek.xml"]
+    for url in urls:
+        try:
+            r = requests.get(url, timeout=10)
+            root = ET.fromstring(r.content)
+            for e in root.findall("event"):
+                if e.findtext("country") not in ["USD","GBP","EUR","JPY","CAD","AUD","CHF"]: continue
+                if e.findtext("impact") not in ["High","Medium"]: continue
+                try: d = datetime.strptime(e.findtext("date"), "%m-%d-%Y").date()
+                except: continue
                 if d < now.date(): continue
-                out.append((date_str, title, time_str, stars))
-                if len(out) >= 15: break
-        if not out:
-            for d, date_str, title, time_str, stars in all_events[:15]:
-                out.append((date_str, title, time_str, stars))
-        return out
-    except: return []
-# === الاسبوعي - صورة لحالها + نص لحاله - عشان ما يتلخبط ===
+                if (d - now.date()).days > 7: continue
+                t_us = datetime.strptime(e.findtext("time"), "%I:%M%p")
+                dt_makkah = to_makkah(d, t_us)
+                day = days_ar.get(d.strftime("%A"), d.strftime("%A"))
+                date_str = f"{day} {d.day} {months_ar[d.month]}"
+                h = dt_makkah.hour
+                period = "صباحا" if h < 12 else "عصرا" if h < 15 else "مساء"
+                time_str = dt_makkah.strftime("%I:%M") + f" {period}"
+                title = translate_news(e.findtext("title"))
+                stars = "⭐⭐⭐" if e.findtext("impact") == "High" else "⭐⭐"
+                item = (date_str, title, time_str, stars, str(d), title)
+                if item not in all_out:
+                    all_out.append(item)
+        except: pass
+    all_out.sort(key=lambda x: x[4])
+    out = [(a,b,c,d) for a,b,c,d,e,f in all_out[:20]]
+    return out
 def send_weekly_report_to(chat_id):
     news = get_weekly_news()
     try: send_photo(chat_id, WEEKLY_PHOTO, "👑 عائلة محبي - التقرير الأسبوعي الملكي 👑")
@@ -208,7 +202,6 @@ def send_weekly_report_to(chat_id):
     send_msg(chat_id, txt)
 def send_weekly_report():
     for cid in CHAT_IDS: send_weekly_report_to(cid); time.sleep(1)
-# === اليومي - صورة لحالها + نص لحاله - عشان ما يتلخبط ===
 def send_daily_report_to(chat_id):
     try:
         r = requests.get("https://nfs.faireconomy.media/ff_calendar_thisweek.xml", timeout=10)
