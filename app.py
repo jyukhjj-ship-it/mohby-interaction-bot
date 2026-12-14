@@ -26,39 +26,31 @@ dua_index = 0
 active_today = {}
 active_yesterday = {}
 story_points = {}
-# === انا اتذكرك - النسخة الخفيفة ===
 last_seen = {}
 missed_sent = set()
 last_gold_price = {"price": 4339.40}
 WEEKLY_PHOTO = "AgACAgQAAx0CfOkw8gACCsVrHu7MrW2wJ07o9oGq3zFEeoFzsgACeBFrG-t_-FBJKz6vYjWqLwEAAwIAA3kAAz0E"
 DAILY_PHOTO = WEEKLY_PHOTO
 CHANNEL_LINK = "https://t.me/+mNLq4Ugf-IQ2MjNk"
-
-# === حفظ الحالة - عشان التوقعات ما تضيع بعد Commit ===
-STATE_FILE = os.environ.get("STATE_FILE", "state.json")
-
+# === حفظ بـ Upstash - ما ينمسح ابدا ===
+UPSTASH_URL = os.environ.get("UPSTASH_REDIS_REST_URL", "").rstrip("/")
+UPSTASH_TOKEN = os.environ.get("UPSTASH_REDIS_REST_TOKEN", "")
 def save_state():
+    if not UPSTASH_URL or not UPSTASH_TOKEN:
+        return
     try:
-        data = {
-            "members": members,
-            "gold_pred": gold_pred,
-            "gold_pred_active": gold_pred_active,
-            "weekly_points": weekly_points,
-            "last_seen": {k: v.isoformat() for k, v in last_seen.items()},
-            "missed_sent": list(missed_sent),
-            "msg_count": msg_count,
-        }
-        with open(STATE_FILE, "w", encoding="utf-8") as f:
-            json.dump(data, f, ensure_ascii=False)
+        data = {"members": members,"gold_pred": gold_pred,"gold_pred_active": gold_pred_active,"weekly_points": weekly_points,"last_seen": {k: v.isoformat() for k, v in last_seen.items()},"missed_sent": list(missed_sent),"msg_count": msg_count,}
+        requests.post(f"{UPSTASH_URL}/set/mohby_state", headers={"Authorization": f"Bearer {UPSTASH_TOKEN}"}, json={"value": json.dumps(data, ensure_ascii=False)}, timeout=10)
     except: pass
-
 def load_state():
     global msg_count
+    if not UPSTASH_URL or not UPSTASH_TOKEN:
+        return
     try:
-        if not os.path.exists(STATE_FILE):
-            return
-        with open(STATE_FILE, "r", encoding="utf-8") as f:
-            data = json.load(f)
+        r = requests.get(f"{UPSTASH_URL}/get/mohby_state", headers={"Authorization": f"Bearer {UPSTASH_TOKEN}"}, timeout=10)
+        val = r.json().get("result")
+        if not val: return
+        data = json.loads(val) if isinstance(val, str) else val
         members.update(data.get("members", {}))
         gold_pred.update(data.get("gold_pred", {}))
         gold_pred_active.update(data.get("gold_pred_active", {}))
@@ -69,9 +61,7 @@ def load_state():
         missed_sent.update(data.get("missed_sent", []))
         msg_count = data.get("msg_count", 0)
     except: pass
-
 load_state()
-
 def is_us_summer(d):
     mar1 = date(d.year, 3, 1)
     first_sun_mar = mar1 + timedelta(days=(6 - mar1.weekday()) % 7)
@@ -80,10 +70,8 @@ def is_us_summer(d):
     first_sun_nov = nov1 + timedelta(days=(6 - nov1.weekday()) % 7)
     return second_sun_mar <= d < first_sun_nov
 def get_makkah_offset(d):
-    if is_us_summer(d):
-        return 8
-    else:
-        return 9
+    if is_us_summer(d): return 8
+    else: return 9
 def to_makkah(d, t_us):
     offset = get_makkah_offset(d)
     return datetime.combine(d, t_us.time()) + timedelta(hours=offset)
@@ -94,17 +82,14 @@ def get_today_news():
         now = datetime.utcnow() + timedelta(hours=3)
         news = []
         for e in root.findall("event"):
-            if e.findtext("country") != "USD" or e.findtext("impact") != "High":
-                continue
+            if e.findtext("country") != "USD" or e.findtext("impact") != "High": continue
             d = datetime.strptime(e.findtext("date"), "%m-%d-%Y").date()
-            if d != now.date():
-                continue
+            if d != now.date(): continue
             t = datetime.strptime(e.findtext("time"), "%I:%M%p")
             dt = to_makkah(d, t)
             news.append((dt, e.findtext("title")))
         return news
-    except:
-        return []
+    except: return []
 def check_news_alert():
     news = get_today_news()
     now = datetime.utcnow() + timedelta(hours=3)
@@ -125,11 +110,9 @@ def get_weekly_news():
         months_ar = {1:"يناير",2:"فبراير",3:"مارس",4:"ابريل",5:"مايو",6:"يونيو",7:"يوليو",8:"اغسطس",9:"سبتمبر",10:"اكتوبر",11:"نوفمبر",12:"ديسمبر"}
         out = []
         for e in root.findall("event"):
-            if e.findtext("country") not in ["USD","GBP","EUR"] or e.findtext("impact") not in ["High","Medium"]:
-                continue
+            if e.findtext("country") not in ["USD","GBP","EUR"] or e.findtext("impact") not in ["High","Medium"]: continue
             d = datetime.strptime(e.findtext("date"), "%m-%d-%Y").date()
-            if d < now.date() or (d - now.date()).days > 7:
-                continue
+            if d < now.date() or (d - now.date()).days > 7: continue
             t_us = datetime.strptime(e.findtext("time"), "%I:%M%p")
             dt_makkah = to_makkah(d, t_us)
             day = days_ar.get(d.strftime("%A"), d.strftime("%A"))
@@ -141,31 +124,23 @@ def get_weekly_news():
             stars = "⭐⭐⭐" if e.findtext("impact") == "High" else "⭐⭐"
             trans = {"Federal Funds Rate": "الفيدرالي - قرار الفائدة","Non-Farm Employment Change": "الوظائف - NFP","CPI m/m": "التضخم - CPI","Core CPI m/m": "التضخم الاساسي","Unemployment Claims": "طلبات البطالة","Retail Sales m/m": "مبيعات التجزئة","GDP q/q": "الناتج المحلي GDP","ISM Manufacturing PMI": "مؤشر مديري المشتريات","Official Bank Rate": "قرار الفائدة البريطاني",}
             for k,v in trans.items():
-                if k.lower() in title.lower():
-                    title = v
-                    break
+                if k.lower() in title.lower(): title = v; break
             out.append((date_str, title, time_str, stars))
-            if len(out) >= 15:
-                break
-        if not out:
-            out = [("الثلاثاء 15 ديسمبر","الفيدرالي - قرار الفائدة","10:00 مساءً","⭐⭐⭐"),("الاربعاء 16 ديسمبر","الوظائف - NFP","04:30 عصراً","⭐⭐⭐"),("الخميس 17 ديسمبر","التضخم - CPI","04:30 عصراً","⭐⭐⭐")]
+            if len(out) >= 15: break
+        if not out: out = [("الثلاثاء 15 ديسمبر","الفيدرالي - قرار الفائدة","10:00 مساءً","⭐⭐⭐"),("الاربعاء 16 ديسمبر","الوظائف - NFP","04:30 عصراً","⭐⭐⭐"),("الخميس 17 ديسمبر","التضخم - CPI","04:30 عصراً","⭐⭐⭐")]
         return out
-    except:
-        return [("الثلاثاء 15 ديسمبر","الفيدرالي - قرار الفائدة","10:00 مساءً","⭐⭐⭐"),("الاربعاء 16 ديسمبر","الوظائف - NFP","04:30 عصراً","⭐⭐⭐"),("الخميس 17 ديسمبر","التضخم - CPI","04:30 عصراً","⭐⭐⭐")]
+    except: return [("الثلاثاء 15 ديسمبر","الفيدرالي - قرار الفائدة","10:00 مساءً","⭐⭐⭐"),("الاربعاء 16 ديسمبر","الوظائف - NFP","04:30 عصراً","⭐⭐⭐"),("الخميس 17 ديسمبر","التضخم - CPI","04:30 عصراً","⭐⭐⭐")]
 def send_weekly_report_to(chat_id):
     news = get_weekly_news()
     grouped = {}
     for date_str, title, time_str, stars in news:
-        if date_str not in grouped:
-            grouped[date_str] = []
+        if date_str not in grouped: grouped[date_str] = []
         grouped[date_str].append((title, time_str, stars))
     lines = []
     for date_str, items in grouped.items():
         lines.append(f"📅 {date_str}")
         for title, time_str, stars in items:
-            lines.append(f"{stars} | {time_str}")
-            lines.append(f"{title}")
-            lines.append("")
+            lines.append(f"{stars} | {time_str}"); lines.append(f"{title}"); lines.append("")
     body = "\n".join(lines)
     caption = f"""👑 عائلة محبي - التقرير الأسبوعي الملكي 👑
 أهم أخبار الفوركس لهذا الأسبوع
@@ -178,14 +153,10 @@ def send_weekly_report_to(chat_id):
 عائلتك معك، محبي معك 🌸
 👑 @Lovers6777
 🔗 {CHANNEL_LINK}"""
-    try:
-        send_photo(chat_id, WEEKLY_PHOTO, caption)
-    except:
-        send_msg(chat_id, caption)
+    try: send_photo(chat_id, WEEKLY_PHOTO, caption)
+    except: send_msg(chat_id, caption)
 def send_weekly_report():
-    for cid in CHAT_IDS:
-        send_weekly_report_to(cid)
-        time.sleep(1)
+    for cid in CHAT_IDS: send_weekly_report_to(cid); time.sleep(1)
 def send_daily_report_to(chat_id):
     try:
         r = requests.get("https://nfs.faireconomy.media/ff_calendar_thisweek.xml", timeout=10)
@@ -195,11 +166,9 @@ def send_daily_report_to(chat_id):
         months_ar = {1:"يناير",2:"فبراير",3:"مارس",4:"ابريل",5:"مايو",6:"يونيو",7:"يوليو",8:"اغسطس",9:"سبتمبر",10:"اكتوبر",11:"نوفمبر",12:"ديسمبر"}
         today_list = []
         for e in root.findall("event"):
-            if e.findtext("country") not in ["USD","GBP","EUR","JPY","CAD","AUD","CHF"] or e.findtext("impact") not in ["High","Medium"]:
-                continue
+            if e.findtext("country") not in ["USD","GBP","EUR","JPY","CAD","AUD","CHF"] or e.findtext("impact") not in ["High","Medium"]: continue
             d = datetime.strptime(e.findtext("date"), "%m-%d-%Y").date()
-            if d != now.date():
-                continue
+            if d != now.date(): continue
             t_us = datetime.strptime(e.findtext("time"), "%I:%M%p")
             dt_makkah = to_makkah(d, t_us)
             h = dt_makkah.hour
@@ -207,8 +176,7 @@ def send_daily_report_to(chat_id):
             time_str = dt_makkah.strftime("%I:%M") + f" {period}"
             stars = "⭐⭐⭐" if e.findtext("impact") == "High" else "⭐⭐"
             today_list.append((time_str, e.findtext("title"), stars, e.findtext("country")))
-            if len(today_list) >= 10:
-                break
+            if len(today_list) >= 10: break
         day = days_ar.get(now.strftime("%A"), now.strftime("%A"))
         date_str = f"{day} {now.day} {months_ar[now.month]}"
         if not today_list:
@@ -225,16 +193,12 @@ def send_daily_report_to(chat_id):
 عائلتك معك، محبي معك 🌸
 👑 @Lovers6777
 🔗 {CHANNEL_LINK}"""
-            try:
-                send_photo(chat_id, DAILY_PHOTO, caption)
-            except:
-                send_msg(chat_id, caption)
+            try: send_photo(chat_id, DAILY_PHOTO, caption)
+            except: send_msg(chat_id, caption)
             return
         lines = []
         for time_str, title, stars, curr in today_list:
-            lines.append(f"{stars} | {time_str} - {curr}")
-            lines.append(f"{title}")
-            lines.append("")
+            lines.append(f"{stars} | {time_str} - {curr}"); lines.append(f"{title}"); lines.append("")
         body = "\n".join(lines)
         caption = f"""👑 عائلة محبي - التقرير اليومي 👑
 أهم أخبار الفوركس لهذا اليوم
@@ -248,17 +212,13 @@ def send_daily_report_to(chat_id):
 عائلتك معك، محبي معك 🌸
 👑 @Lovers6777
 🔗 {CHANNEL_LINK}"""
-        try:
-            send_photo(chat_id, DAILY_PHOTO, caption)
-        except:
-            send_msg(chat_id, caption)
+        try: send_photo(chat_id, DAILY_PHOTO, caption)
+        except: send_msg(chat_id, caption)
     except Exception as e:
         print(f"daily error: {e}")
         send_msg(chat_id, "👑 عائلة محبي - التقرير اليومي 👑\n\nاليوم انتبهوا للاخبار القوية، لا تدخلون وقت الخبر\n\n@Lovers6777")
 def send_daily_report():
-    for cid in CHAT_IDS:
-        send_daily_report_to(cid)
-        time.sleep(1)
+    for cid in CHAT_IDS: send_daily_report_to(cid); time.sleep(1)
 DUA_NAMES_B = ["🤲 دعاء اليوم لـ {name} 👑\n\nاللهم ارزق {name} رزقاً حلالاً طيباً\nاللهم افتح له ابواب الرزق وبارك له في يومه\nاللهم صل وسلم على نبينا محمد ﷺ\n\nقولوا آمين لـ {name} ❤️","🤲 دعاء اليوم لـ {name} 👑\n\nاللهم يا رزاق يا كريم، ارزق {name} من حيث لا يحتسب\nاللهم اجعله من الرابحين دنيا وآخرة\nاللهم صل وسلم على نبينا محمد ﷺ\n\nقولوا آمين لـ {name} ❤️","🤲 دعاء اليوم لـ {name} 👑\n\nاللهم وفق {name} ويسر امره\nاللهم اجعل اليوم يوم ربح وبركة عليه\nاللهم صل وسلم على نبينا محمد ﷺ\n\nالكل يقول آمين لـ {name} ❤️",]
 def get_dua_weight(cnt):
     if cnt >= 100: return 2
@@ -271,8 +231,7 @@ def pick_dua_winner():
         cnt = members.get(uname, {}).get("count", 1)
         w = get_dua_weight(cnt)
         pool.extend([display] * w)
-    if not pool:
-        return None
+    if not pool: return None
     return random.choice(pool)
 AZKAR = ["🌿 اذكار الله 👑\n\nسبحان الله وبحمده، سبحان الله العظيم","🌿 اذكار الله 👑\n\nأستغفر الله العظيم وأتوب إليه","🌿 اذكار الله 👑\n\nلا إله إلا الله وحده لا شريك له، له الملك وله الحمد وهو على كل شيء قدير","🌿 اذكار الله 👑\n\nالحمدلله، سبحان الله، الله أكبر","🌿 اذكار الله 👑\n\nاللهم ارزقنا رزقاً حلالاً طيباً مباركاً فيه","🌿 اذكار الله 👑\n\nبسم الله الذي لا يضر مع اسمه شيء في الأرض ولا في السماء وهو السميع العليم","🌿 اذكار الله 👑\n\nلا حول ولا قوة إلا بالله","🌿 اذكار الله 👑\n\nحسبي الله لا إله إلا هو عليه توكلت وهو رب العرش العظيم","🌿 اذكار الله 👑\n\nيا حي يا قيوم برحمتك أستغيث","🌿 اذكار الله 👑\n\nاللهم إني أسألك علماً نافعاً ورزقاً طيباً وعملاً متقبلاً",]
 SALAWAT = ["🤲 صلوا على محمد 👑\n\nاللهم صل وسلم على نبينا محمد","🤲 صلوا على محمد ❤️\n\nاللهم صل على محمد وعلى آل محمد","🤲 صلوا على محمد 👑\n\nصلوا عليه وسلموا تسليماً","🤲 صلوا على محمد 🔥\n\nاللهم صل وسلم وبارك على سيدنا محمد","🤲 صلوا على محمد 🌿\n\nاللهم صل على محمد عدد ما ذكره الذاكرون","🤲 صلوا على محمد 👑\n\nاللهم صل على محمد في الأولين والآخرين","🤲 صلوا على محمد ❤️\n\nاللهم صل وسلم على نبينا محمد عدد خلقك ورضا نفسك","🤲 صلوا على محمد 👑\n\nاللهم صل على محمد عدد ما كان وعدد ما يكون",]
@@ -283,19 +242,13 @@ def get_daily_question():
     return DAILY_QUESTIONS.get(now.weekday(), DAILY_QUESTIONS[5])
 def get_next_azkar():
     global azkar_index
-    msg = AZKAR[azkar_index % len(AZKAR)]
-    azkar_index += 1
-    return msg
+    msg = AZKAR[azkar_index % len(AZKAR)]; azkar_index += 1; return msg
 def get_next_salawat():
     global salawat_index
-    msg = SALAWAT[salawat_index % len(SALAWAT)]
-    salawat_index += 1
-    return msg
+    msg = SALAWAT[salawat_index % len(SALAWAT)]; salawat_index += 1; return msg
 def get_next_dua():
     global dua_index
-    msg = DUA_RIZQ[dua_index % len(DUA_RIZQ)]
-    dua_index += 1
-    return msg
+    msg = DUA_RIZQ[dua_index % len(DUA_RIZQ)]; dua_index += 1; return msg
 def send_msg(chat_id, text, reply_to=None):
     url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
     data = {"chat_id": chat_id, "text": text, "parse_mode": "HTML"}
@@ -303,8 +256,7 @@ def send_msg(chat_id, text, reply_to=None):
     try: requests.post(url, json=data, timeout=10)
     except: pass
 def send_to_all(text):
-    for cid in CHAT_IDS:
-        send_msg(cid, text)
+    for cid in CHAT_IDS: send_msg(cid, text)
 def send_voice(chat_id, reply_to=None):
     url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendVoice"
     data = {"chat_id": chat_id, "voice": VOICE_URL, "caption": "🎙️ سورة الواقعة كاملة - اسلام صبحي 🤲👑\nاسمعها وابدأ يومك برزق وبركة"}
@@ -312,9 +264,7 @@ def send_voice(chat_id, reply_to=None):
     try: requests.post(url, json=data, timeout=30)
     except: pass
 def send_voice_to_all():
-    for cid in CHAT_IDS:
-        send_voice(cid)
-        time.sleep(1)
+    for cid in CHAT_IDS: send_voice(cid); time.sleep(1)
 def send_photo(chat_id, photo_url, caption, reply_to=None):
     url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendPhoto"
     data = {"chat_id": chat_id, "photo": photo_url, "caption": caption, "parse_mode": "HTML"}
@@ -327,33 +277,25 @@ def get_gold_price():
         data = r.json()
         for it in data.get("items", []):
             if it.get("curr") == "XAU":
-                p = float(it["price"])
-                last_gold_price["price"] = p
-                return p
+                p = float(it["price"]); last_gold_price["price"] = p; return p
     except: pass
     try:
         r = requests.get("https://api.gold-api.com/price/XAU", timeout=8)
         p = float(r.json().get("price", 0))
-        if p > 0:
-            last_gold_price["price"] = p
-            return p
+        if p > 0: last_gold_price["price"] = p; return p
     except: pass
     try:
         r = requests.get("https://query1.finance.yahoo.com/v8/finance/chart/GC=F", timeout=8, headers={"User-Agent": "Mozilla/5.0"})
         p = float(r.json()["chart"]["result"][0]["meta"]["regularMarketPrice"])
-        if p > 0:
-            last_gold_price["price"] = p
-            return p
+        if p > 0: last_gold_price["price"] = p; return p
     except: pass
     return last_gold_price["price"]
 def fmt_price(p):
-    if p is None:
-        p = last_gold_price["price"]
+    if p is None: p = last_gold_price["price"]
     return f"{p:,.2f}"
 def get_display(user):
     uname = user.get("username")
-    if uname:
-        return f"@{uname}"
+    if uname: return f"@{uname}"
     return user.get("first_name", "صديقي")
 def send_gold_prediction(chat_id):
     price = get_gold_price()
@@ -362,76 +304,51 @@ def send_gold_prediction(chat_id):
     save_state()
     now = datetime.utcnow() + timedelta(hours=3)
     if now.weekday() == 6:
-        price_txt = f"الذهب الحين مغلق - اخر سعر كان {fmt_price(price)}"
-        extra = "\nالسوق مسكر اليوم، بنتوقع على اخر سعر 👑"
+        price_txt = f"الذهب الحين مغلق - اخر سعر كان {fmt_price(price)}"; extra = "\nالسوق مسكر اليوم، بنتوقع على اخر سعر 👑"
     else:
-        price_txt = f"الذهب الحين {fmt_price(price)}"
-        extra = ""
+        price_txt = f"الذهب الحين {fmt_price(price)}"; extra = ""
     txt = f"<b>@الكل</b>\n\nتوقع الافتتاح 👑🔥\n\n{price_txt}{extra}\n\nيا عائلة، تعالوا الكل يتوقع\nتتوقع افتتاح بكرا صاعد ولا نازل؟\n\nاكتب: صاعد او نازل\n\nيلا يا ابطال، ابي اشوف توقعكم كلكم ❤️👑"
     send_msg(chat_id, txt)
 def resolve_gold(chat_id, is_friday):
-    if chat_id not in gold_pred:
-        return
+    if chat_id not in gold_pred: return
     data = gold_pred[chat_id]
     if not data.get("preds"):
         del gold_pred[chat_id]
-        if chat_id in gold_pred_active:
-            del gold_pred_active[chat_id]
-        save_state()
-        return
-    now_price = get_gold_price()
-    old_price = data["price"]
-    if old_price is None:
-        old_price = last_gold_price["price"]
-    if now_price is None:
-        now_price = last_gold_price["price"]
-    if now_price > old_price:
-        result = "صاعد"; emoji = "🟢📈"; verb = "صعد"
-    elif now_price < old_price:
-        result = "نازل"; emoji = "🔴📉"; verb = "نزل"
-    else:
-        result = "ثابت"; emoji = "⚪"; verb = "ثبت"
+        if chat_id in gold_pred_active: del gold_pred_active[chat_id]
+        save_state(); return
+    now_price = get_gold_price(); old_price = data["price"]
+    if old_price is None: old_price = last_gold_price["price"]
+    if now_price is None: now_price = last_gold_price["price"]
+    if now_price > old_price: result = "صاعد"; emoji = "🟢📈"; verb = "صعد"
+    elif now_price < old_price: result = "نازل"; emoji = "🔴📉"; verb = "نزل"
+    else: result = "ثابت"; emoji = "⚪"; verb = "ثبت"
     winners_display = []
-    if chat_id not in weekly_points:
-        weekly_points[chat_id] = {}
+    if chat_id not in weekly_points: weekly_points[chat_id] = {}
     for uid, v in data["preds"].items():
         if v["choice"] == result:
             winners_display.append(v["display"])
-            if uid not in weekly_points[chat_id]:
-                weekly_points[chat_id][uid] = {"points": 0, "display": v["display"]}
-            weekly_points[chat_id][uid]["points"] += 1
-            weekly_points[chat_id][uid]["display"] = v["display"]
-    if result == "ثابت":
-        msg = f"نتيجة توقع الافتتاح 👑\n\nالذهب كان {fmt_price(old_price)} وصار {fmt_price(now_price)}، يعني ثبت ⚪\nما فيه فايز هالمرة، الكل تعادل"
-    elif winners_display:
-        msg = f"كفووو يا ابطال التوقع 👑🔥 {emoji}\n\nالذهب كان {fmt_price(old_price)} وصار {fmt_price(now_price)}، يعني {verb}\n\nاللي توقعوا صح:\n{' '.join(winners_display)}\n\nانتم ابطال التوقع، كفووو 👑"
-    else:
-        msg = f"نتيجة توقع الافتتاح 👑\n\nالذهب كان {fmt_price(old_price)} وصار {fmt_price(now_price)}، يعني {verb} {emoji}\n\nمحد توقع صح هالمرة 😅\nالجاية لكم ان شاء الله 🔥"
+            if uid not in weekly_points[chat_id]: weekly_points[chat_id][uid] = {"points": 0, "display": v["display"]}
+            weekly_points[chat_id][uid]["points"] += 1; weekly_points[chat_id][uid]["display"] = v["display"]
+    if result == "ثابت": msg = f"نتيجة توقع الافتتاح 👑\n\nالذهب كان {fmt_price(old_price)} وصار {fmt_price(now_price)}، يعني ثبت ⚪\nما فيه فايز هالمرة، الكل تعادل"
+    elif winners_display: msg = f"كفووو يا ابطال التوقع 👑🔥 {emoji}\n\nالذهب كان {fmt_price(old_price)} وصار {fmt_price(now_price)}، يعني {verb}\n\nاللي توقعوا صح:\n{' '.join(winners_display)}\n\nانتم ابطال التوقع، كفووو 👑"
+    else: msg = f"نتيجة توقع الافتتاح 👑\n\nالذهب كان {fmt_price(old_price)} وصار {fmt_price(now_price)}، يعني {verb} {emoji}\n\nمحد توقع صح هالمرة 😅\nالجاية لكم ان شاء الله 🔥"
     send_msg(chat_id, msg)
     del gold_pred[chat_id]
-    if chat_id in gold_pred_active:
-        del gold_pred_active[chat_id]
+    if chat_id in gold_pred_active: del gold_pred_active[chat_id]
     save_state()
-    if is_friday:
-        time.sleep(2)
-        send_weekly_champion(chat_id)
+    if is_friday: time.sleep(2); send_weekly_champion(chat_id)
 def send_weekly_champion(chat_id):
     pts = weekly_points.get(chat_id, {})
-    if not pts:
-        return
+    if not pts: return
     sorted_pts = sorted(pts.items(), key=lambda x: x[1]["points"], reverse=True)
     lines = []
-    for uid, v in sorted_pts:
-        lines.append(f"{v['display']} - {v['points']} نقاط")
+    for uid, v in sorted_pts: lines.append(f"{v['display']} - {v['points']} نقاط")
     top = sorted_pts[0][1]
     msg = f"بطل الاسبوع 👑🔥\n\n{chr(10).join(lines)}\n\n{top['display']} هو بطل الاسبوع، كفووو 🔥👑"
-    send_msg(chat_id, msg)
-    weekly_points[chat_id] = {}
-    save_state()
+    send_msg(chat_id, msg); weekly_points[chat_id] = {}; save_state()
 def send_weekly_story(chat_id):
     if not story_points:
-        send_msg(chat_id, "قصة نجاح - بطل الاسبوع 👑\n\nهالاسبوع الكل كان ساكت، يلا الاسبوع الجاي نبي نشوف منو البطل؟ ❤️")
-        return
+        send_msg(chat_id, "قصة نجاح - بطل الاسبوع 👑\n\nهالاسبوع الكل كان ساكت، يلا الاسبوع الجاي نبي نشوف منو البطل؟ ❤️"); return
     sorted_story = sorted(story_points.items(), key=lambda x: x[1]["count"], reverse=True)
     winner_display = sorted_story[0][1]["display"]
     msg = f"قصة نجاح - بطل الاسبوع 👑🔥\n\n{winner_display} هو بطل هالاسبوع، لانه اكثر واحد سوالف معنا ❤️\n\n{winner_display}، علمنا قصتك بالتداول، جاوبنا على 3 اشياء بس:\n\n1. متى دخلت التداول؟ وكيف عرفت محبي؟\n2. وش اول صفقة ربحتها؟ ولا اول صفقة خسرتها؟\n3. وش تعلمت من محبي؟ ووش نصيحتك للعائلة؟\n\nيلا يا بطل، الكل يبي يسمع قصتك 👑\nالعائلة كلها تصفق لك 🔥❤️"
@@ -441,8 +358,7 @@ CAPTIONS = ["هذا مكانك معنا يا عائلة 👑\nخلك معي، خ
 mohby_photo_index = 0
 def send_mohby_photo_in_order(chat_id, reply_to=None):
     global mohby_photo_index
-    idx = mohby_photo_index % len(PHOTOS)
-    mohby_photo_index += 1
+    idx = mohby_photo_index % len(PHOTOS); mohby_photo_index += 1
     send_photo(chat_id, PHOTOS[idx], CAPTIONS[idx], reply_to=reply_to)
 PUZZLES = [{"q": "حزورة محبي 👑\nشي يصعد وينزل، بس ما يتحرك؟ وش هو؟", "a": ["السعر", "سعر", "السوق", "الذهب", "الشارت"]},{"q": "حزورة محبي 👑\nشي تشتريه رخيص، وتبيعه غالي، واذا ما صبرت تخسر؟ وش هو؟", "a": ["الذهب", "صفقة", "التداول", "ذهب"]},{"q": "حزورة محبي 👑\nانا اخضر واحمر، اطلع وانزل، والناس كلها تطالعني؟ وش انا؟", "a": ["شمعة", "الشمعة", "الشارت", "شموع"]},{"q": "حزورة محبي 👑\nشي اذا ما عندك، تخسر كل فلوسك؟", "a": ["صبر", "الصبر", "ادارة", "ادارة راس المال"]},{"q": "حزورة محبي 👑\nشي يجي مرة باليوم، ويروح، واذا راح ما يرجع؟", "a": ["صفقة", "الفرصة", "فرصة"]},]
 FAST_WORDS = ["ذهب", "محبي", "عائلة", "صفقة", "بطل", "صبر", "ربح", "تداول", "قمر", "اسد"]
@@ -472,25 +388,17 @@ def plan_loop():
             now = datetime.utcnow() + timedelta(hours=3)
             key = f"{now.date()}-{now.hour}-{now.minute}"
             if now.hour == 6 and now.minute == 59 and f"{now.date()}-659" not in sent_today:
-                send_to_all("<b>@الكل</b>\n\nاصحوا يا عائلة 👑⏰\nدعاء الصباح بعد دقيقة، جهزوا نفسكم ❤️")
-                sent_today.add(f"{now.date()}-659")
+                send_to_all("<b>@الكل</b>\n\nاصحوا يا عائلة 👑⏰\nدعاء الصباح بعد دقيقة، جهزوا نفسكم ❤️"); sent_today.add(f"{now.date()}-659")
             if now.hour == 7 and now.minute == 0 and f"{now.date()}-7" not in sent_today:
                 send_to_all(get_next_dua()); time.sleep(2); send_voice_to_all(); sent_today.add(f"{now.date()}-7")
             if now.hour == 8 and now.minute == 15 and f"{now.date()}-daily-report" not in sent_today:
-                if now.weekday() not in [5, 6]:
-                    send_daily_report()
+                if now.weekday() not in [5, 6]: send_daily_report()
                 sent_today.add(f"{now.date()}-daily-report")
             if now.hour == 9 and now.minute == 0 and f"{now.date()}-9dua" not in sent_today:
-                if active_today:
-                    active_yesterday.clear()
-                    active_yesterday.update(active_today)
-                    active_today.clear()
+                if active_today: active_yesterday.clear(); active_yesterday.update(active_today); active_today.clear()
                 winner = pick_dua_winner()
-                if winner:
-                    dua = random.choice(DUA_NAMES_B).format(name=winner)
-                    send_to_all(dua)
-                else:
-                    send_to_all("🤲 دعاء اليوم لعائلتي 👑\n\nاللهم ارزقنا كلنا رزقاً حلالاً\nاللهم صل وسلم على نبينا محمد ﷺ\nقولوا آمين ❤️")
+                if winner: dua = random.choice(DUA_NAMES_B).format(name=winner); send_to_all(dua)
+                else: send_to_all("🤲 دعاء اليوم لعائلتي 👑\n\nاللهم ارزقنا كلنا رزقاً حلالاً\nاللهم صل وسلم على نبينا محمد ﷺ\nقولوا آمين ❤️")
                 sent_today.add(f"{now.date()}-9dua")
             if now.hour == 10 and now.minute == 0 and f"{now.date()}-10" not in sent_today:
                 send_to_all(get_next_azkar()); sent_today.add(f"{now.date()}-10")
@@ -506,25 +414,14 @@ def plan_loop():
                 send_to_all(pz["q"] + "\n\nيلا يا عائلة، منو يعرف الجواب؟ 🔥"); sent_today.add(f"{now.date()}-game")
             if now.hour == 18 and now.minute == 0 and f"{now.date()}-18" not in sent_today:
                 send_to_all(get_next_azkar()); sent_today.add(f"{now.date()}-18")
-            # === انا اتذكرك - نسخة خفيفة - الساعة 6:05 ===
             if now.hour == 18 and now.minute == 5 and f"{now.date()}-missed" not in sent_today:
-                missed_msgs = [
-                    "@{u} افتقدناك هاليومين ❤️ طمنا عليك، ان شاء الله بخير",
-                    "@{u} وينك حبيبي؟ القروب ناقصك، طمنا عليك 👑",
-                    "@{u} اشتقت لك يا بطل ❤️ ان شاء الله امورك طيبة، تعال سولف معنا",
-                    "@{u} عسى ما شر؟ غايب عنا، طمنا عليك يا بطل 🌸",
-                ]
+                missed_msgs = ["@{u} افتقدناك هاليومين ❤️ طمنا عليك، ان شاء الله بخير","@{u} وينك حبيبي؟ القروب ناقصك، طمنا عليك 👑","@{u} اشتقت لك يا بطل ❤️ ان شاء الله امورك طيبة، تعال سولف معنا","@{u} عسى ما شر؟ غايب عنا، طمنا عليك يا بطل 🌸",]
                 count_missed = 0
                 for uname, last in list(last_seen.items()):
-                    if count_missed >= 2:
-                        break
-                    if uname in missed_sent:
-                        continue
+                    if count_missed >= 2: break
+                    if uname in missed_sent: continue
                     if (now - last).total_seconds() > 3 * 24 * 3600:
-                        send_to_all(random.choice(missed_msgs).format(u=uname))
-                        missed_sent.add(uname)
-                        count_missed += 1
-                        time.sleep(2)
+                        send_to_all(random.choice(missed_msgs).format(u=uname)); missed_sent.add(uname); count_missed += 1; time.sleep(2)
                 sent_today.add(f"{now.date()}-missed")
             if now.hour == 18 and now.minute == 15 and f"{now.date()}-1815" not in sent_today:
                 send_to_all(get_next_salawat()); sent_today.add(f"{now.date()}-1815")
@@ -534,18 +431,15 @@ def plan_loop():
                 send_to_all(ch + "\n\nيلا يا عائلة، منو الاسرع؟"); sent_today.add(f"{now.date()}-20")
             if now.weekday() == 3 and now.hour == 20 and now.minute == 30 and f"{now.date()}-story" not in sent_today:
                 for cid in CHAT_IDS: send_weekly_story(cid)
-                story_points.clear()
-                sent_today.add(f"{now.date()}-story")
+                story_points.clear(); sent_today.add(f"{now.date()}-story")
             if now.hour == 21 and now.minute == 0 and f"{now.date()}-21" not in sent_today:
                 send_to_all(get_next_salawat()); sent_today.add(f"{now.date()}-21")
             if now.weekday() == 6 and now.hour == 21 and now.minute == 35 and f"{now.date()}-weekly" not in sent_today:
-                send_weekly_report()
-                sent_today.add(f"{now.date()}-weekly")
+                send_weekly_report(); sent_today.add(f"{now.date()}-weekly")
             if now.hour == 22 and now.minute == 59 and f"{now.date()}-gold-pred-alert" not in sent_today:
                 wd = now.weekday()
                 if wd in [6,0,1,2,3]:
-                    send_to_all("<b>@الكل</b>\n\nتجهزوا يا عائلة 👑🔥\n\nبعد دقيقة بس، مسابقة توقع الافتتاح\n\nاللي يتوقع صح، ياخذ نقطة ويصير بطل الاسبوع\n\nجهزوا نفسكم، الكل يشارك ❤️\n\nمحبي معكم 👑")
-                    sent_today.add(f"{now.date()}-gold-pred-alert")
+                    send_to_all("<b>@الكل</b>\n\nتجهزوا يا عائلة 👑🔥\n\nبعد دقيقة بس، مسابقة توقع الافتتاح\n\nاللي يتوقع صح، ياخذ نقطة ويصير بطل الاسبوع\n\nجهزوا نفسكم، الكل يشارك ❤️\n\nمحبي معكم 👑"); sent_today.add(f"{now.date()}-gold-pred-alert")
             if now.hour == 23 and now.minute == 0 and f"{now.date()}-gold-pred" not in sent_today:
                 wd = now.weekday()
                 if wd in [6,0,1,2,3]:
@@ -558,10 +452,8 @@ def plan_loop():
                 for cid in CHAT_IDS: resolve_gold(cid, is_friday)
                 sent_today.add(f"{now.date()}-gold-res")
             if now.hour == 23 and now.minute == 30 and f"{now.date()}-2330" not in sent_today:
-                if now.weekday() == 3:
-                    send_to_all("ليلة جمعة مباركة يا عائلتي ❤️👑\n\nاليوم لا صفقات، بس سوالف بينكم\nمنو تعب؟ منو ربح؟ منو خسر؟\n\nيلا سوالفوا مع بعض، وكل واحد يطمن على الثاني ❤️\n\nبكرا الجمعة راحة، الا اذا شفت فرصة حلوة 👑\n\nمحبي يقرا كل شي بعدين ❤️")
-                else:
-                    send_to_all("تصبحون على خير يا عائلتي 👑\nباجر يوم جديد وصفقة جديدة ❤️")
+                if now.weekday() == 3: send_to_all("ليلة جمعة مباركة يا عائلتي ❤️👑\n\nاليوم لا صفقات، بس سوالف بينكم\nمنو تعب؟ منو ربح؟ منو خسر؟\n\nيلا سوالفوا مع بعض، وكل واحد يطمن على الثاني ❤️\n\nبكرا الجمعة راحة، الا اذا شفت فرصة حلوة 👑\n\nمحبي يقرا كل شي بعدين ❤️")
+                else: send_to_all("تصبحون على خير يا عائلتي 👑\nباجر يوم جديد وصفقة جديدة ❤️")
                 sent_today.add(f"{now.date()}-2330")
             check_news_alert()
         except: pass
@@ -572,60 +464,36 @@ def webhook():
     global msg_count, next_sweet
     data = request.get_json(force=True, silent=True) or {}
     if "message" in data:
-        msg = data["message"]
-        chat_id = str(msg.get("chat", {}).get("id", ""))
-        msg_id = msg.get("message_id")
-        user = msg.get("from", {})
+        msg = data["message"]; chat_id = str(msg.get("chat", {}).get("id", "")); msg_id = msg.get("message_id"); user = msg.get("from", {})
         if user.get("is_bot"): return "ok", 200
         if "photo" in msg:
-            fid = msg["photo"][-1]["file_id"]
-            send_msg(chat_id, f"File ID صورة:\n{fid}", reply_to=msg_id)
-            return "ok", 200
+            fid = msg["photo"][-1]["file_id"]; send_msg(chat_id, f"File ID صورة:\n{fid}", reply_to=msg_id); return "ok", 200
         text = msg.get("text", "").strip()
         if "[ID:" in text: return "ok", 200
         username = user.get("username") or user.get("first_name", "صديقي")
         active_today[username] = get_display(user)
-        if username not in story_points:
-            story_points[username] = {"count": 0, "display": get_display(user)}
-        story_points[username]["count"] += 1
-        story_points[username]["display"] = get_display(user)
+        if username not in story_points: story_points[username] = {"count": 0, "display": get_display(user)}
+        story_points[username]["count"] += 1; story_points[username]["display"] = get_display(user)
         low = text.lower()
-        # === انا اتذكرك - نسجل متى اخر مرة سوالف ===
         last_seen[username] = datetime.utcnow() + timedelta(hours=3)
-        if username in missed_sent:
-            missed_sent.remove(username)
+        if username in missed_sent: missed_sent.remove(username)
         save_state()
-        # === الرتب - نحسب كل رسالة من اول شي ===
         is_new = username not in members
         if is_new:
-            members[username] = {"count": 1}
-            cnt = 1
-            msg_count += 1
-            save_state()
-            send_msg(chat_id, JOIN_MSG.format(u=username), reply_to=msg_id)
-            return "ok", 200
+            members[username] = {"count": 1}; cnt = 1; msg_count += 1; save_state(); send_msg(chat_id, JOIN_MSG.format(u=username), reply_to=msg_id); return "ok", 200
         else:
-            members[username]["count"] += 1
-            cnt = members[username]["count"]
-            msg_count += 1
-            save_state()
-            if cnt in [7, 30, 100]:
-                send_msg(chat_id, f"مبروك @{username} 👑\nصرت {get_rank(cnt)}", reply_to=msg_id)
+            members[username]["count"] += 1; cnt = members[username]["count"]; msg_count += 1; save_state()
+            if cnt in [7, 30, 100]: send_msg(chat_id, f"مبروك @{username} 👑\nصرت {get_rank(cnt)}", reply_to=msg_id)
         if low in ["تقرير", "التقرير", "التقرير الاسبوعي", "تقرير الاسبوعي", "تقرير اخبار", "تقرير الاسبوع"]:
-            send_weekly_report_to(chat_id)
-            return "ok", 200
+            send_weekly_report_to(chat_id); return "ok", 200
         if low in ["تقرير يومي", "التقرير اليومي", "تقرير اليوم"]:
-            send_daily_report_to(chat_id)
-            return "ok", 200
+            send_daily_report_to(chat_id); return "ok", 200
         if low in ["صاعد", "نازل", "هابط", "هبوط", "صعود", "نزول", "فوق", "تحت"] and chat_id in gold_pred_active:
-            if low in ["هابط", "هبوط", "نزول", "تحت"]:
-                low = "نازل"
-            if low in ["صعود", "فوق"]:
-                low = "صاعد"
+            if low in ["هابط", "هبوط", "نزول", "تحت"]: low = "نازل"
+            if low in ["صعود", "فوق"]: low = "صاعد"
             uid = str(user.get("id")); display = get_display(user)
             if chat_id in gold_pred: gold_pred[chat_id]["preds"][uid] = {"choice": low, "display": display}
-            save_state()
-            return "ok", 200
+            save_state(); return "ok", 200
         if "اذكار" in low or "ذكر" in low or low == "/اذكار":
             send_msg(chat_id, get_next_azkar(), reply_to=msg_id); return "ok", 200
         if "صلو" in low or "صل على" in low or "صلاة" in low or "محمد" in low or low == "/صلوا":
