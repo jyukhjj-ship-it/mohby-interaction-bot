@@ -36,7 +36,7 @@ PRIVATE_LINK = "https://t.me/Lovers6777"
 UPSTASH_URL = os.environ.get("UPSTASH_REDIS_REST_URL", "").rstrip("/")
 UPSTASH_TOKEN = os.environ.get("UPSTASH_REDIS_REST_TOKEN", "")
 MAKKAH_TZ = timezone(timedelta(hours=3))
-ET_TZ = timezone(timedelta(hours=-5))
+# ملاحظة: كل اوقات ForexFactory هي UTC، لا تستخدم ET ابدا
 def save_state():
     if not UPSTASH_URL or not UPSTASH_TOKEN: return
     try:
@@ -121,44 +121,21 @@ def translate_news(title, country=""):
     elif "pmi" in t: base = "مؤشر مديري المشتريات"
     if country: return f"{country} - {base}{suffix}"
     return f"{base}{suffix}"
-# ===== دالة وحدة - USD بس + قرارات البنوك =====
 _ff_cache = {"time": None, "raw": []}
 def parse_ff_datetime(e):
-    # يرجع وقت مكة، او None
-    # 1 - صيغة جديدة: datetimeUtc
-    for key in ["datetimeUtc", "datetime", "dateTime", "date"]:
+    # كل اوقات ForexFactory UTC -> مكة +3 بس
+    # 1 - datetimeUtc اولوية
+    for key in ["datetimeUtc", "datetime", "dateTime"]:
         v = e.get(key)
         if not v: continue
         s = str(v).strip()
-        if not s: continue
-        # اذا فيه T يعني فيه وقت كامل
-        if "T" in s:
-            try:
-                dt_raw = datetime.fromisoformat(s.replace("Z", "+00:00"))
-                if dt_raw.tzinfo is None: dt_raw = dt_raw.replace(tzinfo=timezone.utc)
-                return dt_raw.astimezone(MAKKAH_TZ).replace(tzinfo=None)
-            except: continue
-        # اذا تاريخ بس، لازم وقت من time / timeUtc
-        t_raw = e.get("time") or e.get("timeUtc") or e.get("timeNewYork") or ""
-        if t_raw:
-            try:
-                # تاريخ ممكن MM-DD-YYYY او YYYY-MM-DD
-                try: d = datetime.strptime(s, "%m-%d-%Y").date()
-                except: d = datetime.strptime(s, "%Y-%m-%d").date()
-                # وقت ممكن 8:30am او 08:30:00 او 13:30
-                ts = str(t_raw).strip()
-                if "am" in ts.lower() or "pm" in ts.lower():
-                    tt = datetime.strptime(ts.lower(), "%I:%M%p").time() if ":" in ts else datetime.strptime(ts.lower(), "%I%p").time()
-                    dt_et = datetime.combine(d, tt).replace(tzinfo=ET_TZ)
-                    return dt_et.astimezone(MAKKAH_TZ).replace(tzinfo=None)
-                else:
-                    # وقت UTC مثل 13:30
-                    parts = ts.split(":")
-                    hh = int(parts[0]); mm = int(parts[1]) if len(parts) > 1 else 0
-                    dt_utc = datetime.combine(d, datetime.min.time().replace(hour=hh, minute=mm)).replace(tzinfo=timezone.utc)
-                    return dt_utc.astimezone(MAKKAH_TZ).replace(tzinfo=None)
-            except: continue
-    # صيغة dateUtc + timeUtc منفصلة
+        if not s or "T" not in s: continue
+        try:
+            dt_raw = datetime.fromisoformat(s.replace("Z", "+00:00"))
+            if dt_raw.tzinfo is None: dt_raw = dt_raw.replace(tzinfo=timezone.utc)
+            return dt_raw.astimezone(MAKKAH_TZ).replace(tzinfo=None)
+        except: continue
+    # 2 - dateUtc + timeUtc
     du = e.get("dateUtc"); tu = e.get("timeUtc")
     if du and tu:
         try:
@@ -167,6 +144,25 @@ def parse_ff_datetime(e):
             hh, mm = int(ts.split(":")[0]), int(ts.split(":")[1])
             dt_utc = datetime.combine(d, datetime.min.time().replace(hour=hh, minute=mm)).replace(tzinfo=timezone.utc)
             return dt_utc.astimezone(MAKKAH_TZ).replace(tzinfo=None)
+        except: pass
+    # 3 - date + time منفصلين، الوقت UTC
+    d_raw = e.get("date")
+    t_raw = e.get("time") or e.get("timeUtc") or ""
+    if d_raw and t_raw:
+        try:
+            try: d = datetime.strptime(str(d_raw).strip(), "%m-%d-%Y").date()
+            except: d = datetime.strptime(str(d_raw).strip(), "%Y-%m-%d").date()
+            ts = str(t_raw).strip()
+            if "am" in ts.lower() or "pm" in ts.lower():
+                tt = datetime.strptime(ts.lower(), "%I:%M%p").time() if ":" in ts else datetime.strptime(ts.lower(), "%I%p").time()
+                # FIX: كان ET_TZ (-5) وصار UTC
+                dt_utc = datetime.combine(d, tt).replace(tzinfo=timezone.utc)
+                return dt_utc.astimezone(MAKKAH_TZ).replace(tzinfo=None)
+            else:
+                parts = ts.split(":")
+                hh = int(parts[0]); mm = int(parts[1]) if len(parts) > 1 else 0
+                dt_utc = datetime.combine(d, datetime.min.time().replace(hour=hh, minute=mm)).replace(tzinfo=timezone.utc)
+                return dt_utc.astimezone(MAKKAH_TZ).replace(tzinfo=None)
         except: pass
     return None
 def get_all_news():
@@ -191,8 +187,8 @@ def get_all_news():
                             t_us = parse_event_time(ev.findtext("time"))
                             if t_us is None: continue
                             d = datetime.strptime(ev.findtext("date"), "%m-%d-%Y").date()
-                            dt_et = datetime.combine(d, t_us.time()).replace(tzinfo=ET_TZ)
-                            dt_makkah = dt_et.astimezone(MAKKAH_TZ).replace(tzinfo=None)
+                            # FIX: كان ET_TZ (-5) وصار UTC
+                            dt_makkah = datetime.combine(d, t_us.time()).replace(tzinfo=timezone.utc).astimezone(MAKKAH_TZ).replace(tzinfo=None)
                             raw_all.append({"country": ev.findtext("country"), "impact": ev.findtext("impact"), "title": ev.findtext("title"), "_dt_makkah": dt_makkah})
                         except: continue
                 except: pass
@@ -205,7 +201,6 @@ def get_all_news():
         try:
             country = (e.get("country") or e.get("currency") or "").strip().upper()
             impact = e.get("impact") or e.get("impactRank") or ""
-            # impact ممكن رقم، نحوله
             if isinstance(impact, int): impact = "High" if impact >= 3 else "Medium" if impact == 2 else "Low"
             if impact not in ["High","Medium"]: continue
             orig = (e.get("title") or "").strip()
@@ -242,9 +237,7 @@ def get_today_news():
         if x["dt"].date() != now.date(): continue
         out.append((x["dt"], x["title"]))
     return out
-# ===== بناء التقرير يوم بيوم، مو قوي لحال ووسط لحال =====
 def build_news_text(items):
-    # نرتب حسب اليوم، وبداخل كل يوم القوي فوق والوسط تحت
     grouped = {}
     order = []
     for x in sorted(items, key=lambda y: y["dt"]):
@@ -256,12 +249,10 @@ def build_news_text(items):
     lines = []
     for k in order:
         lines.append(f"📅 {k[1]}")
-        # القوي اول
         for x in [y for y in grouped[k] if y["stars"] == "⭐⭐⭐"]:
             lines.append(f"{x['stars']} | {x['time_str']}")
             lines.append(f"{x['title']}")
             lines.append("")
-        # بعدين الوسط
         for x in [y for y in grouped[k] if y["stars"] == "⭐⭐"]:
             lines.append(f"{x['stars']} | {x['time_str']}")
             lines.append(f"{x['title']}")
