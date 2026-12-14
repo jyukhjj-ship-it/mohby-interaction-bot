@@ -344,18 +344,13 @@ def check_gold_smart(force=False):
             msg = f"👑 تغير الترند 👑\n\nالذهب كان: {last_sent_trend['trend']}\nوصار: {trend}\nالحين: {fmt_price(price)}\n\nانتبهوا، السوق تغير، راقبوا المستويات\nمحبي معكم 👑"
             send_to_all(msg); last_sent_trend["trend"] = trend; last_sent_price["price"] = price; return
     except: pass
-# === رسائل الصباح + الخاص - اللي اتفقنا عليها ===
+# === رسائل الصباح + الخاص - اللي اتفقنا عليها - 8:05 محذوفة ===
 def send_morning_analysis():
     try:
         lv = get_pivot_levels()
         price = lv["price"]
         trend_txt = get_trend_txt(price)
         msg = f"👑 تحليل محبي - صباح الخير يا عائلة 👑\n\nالذهب الحين: {fmt_price(price)}\nالترند: {trend_txt}\n\n🔴 مقاومة 2: {fmt_price(lv['r2'])}\n🔴 مقاومة 1: {fmt_price(lv['r1'])}\n\n🟢 دعم 1: {fmt_price(lv['s1'])}\n🟢 دعم 2: {fmt_price(lv['s2'])}\n\nللمبتدئ يا عائلة 👑\nالسعر الحين قريب من الدعم 1\nيعني شنو دعم؟\nالدعم هو المكان اللي السعر ينزل له ويرجع يصعد منه\nاذا وصل الدعم وطلعت شمعة خضرا، هذي علامة ان المشترين دخلوا\nلا تدخل على طول، انتظر شمعة تأكيد\nهذا هو الفرق بين اللي يدخل بعشوائية، واللي يدخل بفهم ❤️"
-        send_to_all(msg)
-    except: pass
-def send_private_invite():
-    try:
-        msg = f"تبي تتعلم كيف تعرف التأكيد؟\nوكيف تحط الستوب والهدف صح؟\n\nهذي التفاصيل ما ارسلها بالعام، لانها خاصة\nاللي يبي يتعلمها صح، يكلمني خاص 👑\n\nانا اشرح له واحد واحد، مو مثل القروب\n\n👑 كلمني خاص من هنا 👇\n{PRIVATE_LINK}"
         send_to_all(msg)
     except: pass
 def send_private_reply(chat_id, username, reply_to):
@@ -463,8 +458,7 @@ def plan_loop():
                 send_to_all(get_next_dua()); time.sleep(2); send_voice_to_all(); sent_today.add(f"{now.date()}-7")
             if now.hour == 8 and now.minute == 0 and f"{now.date()}-morning-analysis" not in sent_today:
                 send_morning_analysis(); sent_today.add(f"{now.date()}-morning-analysis")
-            if now.hour == 8 and now.minute == 5 and f"{now.date()}-private-invite" not in sent_today:
-                send_private_invite(); sent_today.add(f"{now.date()}-private-invite")
+            # 8:05 محذوفة - ما نرسل رسالة خاص للكل ابدا، بس نرد على اللي يسأل
             if now.hour == 8 and now.minute == 15 and f"{now.date()}-daily-report" not in sent_today:
                 if now.weekday() not in [5, 6]: send_daily_report()
                 sent_today.add(f"{now.date()}-daily-report")
