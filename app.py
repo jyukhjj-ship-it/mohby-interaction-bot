@@ -1,4 +1,4 @@
-import os, random, threading, time
+import os, random, threading, time, json
 from flask import Flask, request
 import requests
 from datetime import datetime, timedelta, date
@@ -33,6 +33,45 @@ last_gold_price = {"price": 4339.40}
 WEEKLY_PHOTO = "AgACAgQAAx0CfOkw8gACCsVrHu7MrW2wJ07o9oGq3zFEeoFzsgACeBFrG-t_-FBJKz6vYjWqLwEAAwIAA3kAAz0E"
 DAILY_PHOTO = WEEKLY_PHOTO
 CHANNEL_LINK = "https://t.me/+mNLq4Ugf-IQ2MjNk"
+
+# === حفظ الحالة - عشان التوقعات ما تضيع بعد Commit ===
+STATE_FILE = os.environ.get("STATE_FILE", "state.json")
+
+def save_state():
+    try:
+        data = {
+            "members": members,
+            "gold_pred": gold_pred,
+            "gold_pred_active": gold_pred_active,
+            "weekly_points": weekly_points,
+            "last_seen": {k: v.isoformat() for k, v in last_seen.items()},
+            "missed_sent": list(missed_sent),
+            "msg_count": msg_count,
+        }
+        with open(STATE_FILE, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False)
+    except: pass
+
+def load_state():
+    global msg_count
+    try:
+        if not os.path.exists(STATE_FILE):
+            return
+        with open(STATE_FILE, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        members.update(data.get("members", {}))
+        gold_pred.update(data.get("gold_pred", {}))
+        gold_pred_active.update(data.get("gold_pred_active", {}))
+        weekly_points.update(data.get("weekly_points", {}))
+        for k, v in data.get("last_seen", {}).items():
+            try: last_seen[k] = datetime.fromisoformat(v)
+            except: pass
+        missed_sent.update(data.get("missed_sent", []))
+        msg_count = data.get("msg_count", 0)
+    except: pass
+
+load_state()
+
 def is_us_summer(d):
     mar1 = date(d.year, 3, 1)
     first_sun_mar = mar1 + timedelta(days=(6 - mar1.weekday()) % 7)
@@ -320,6 +359,7 @@ def send_gold_prediction(chat_id):
     price = get_gold_price()
     gold_pred[chat_id] = {"price": price, "preds": {}}
     gold_pred_active[chat_id] = True
+    save_state()
     now = datetime.utcnow() + timedelta(hours=3)
     if now.weekday() == 6:
         price_txt = f"الذهب الحين مغلق - اخر سعر كان {fmt_price(price)}"
@@ -337,6 +377,7 @@ def resolve_gold(chat_id, is_friday):
         del gold_pred[chat_id]
         if chat_id in gold_pred_active:
             del gold_pred_active[chat_id]
+        save_state()
         return
     now_price = get_gold_price()
     old_price = data["price"]
@@ -370,6 +411,7 @@ def resolve_gold(chat_id, is_friday):
     del gold_pred[chat_id]
     if chat_id in gold_pred_active:
         del gold_pred_active[chat_id]
+    save_state()
     if is_friday:
         time.sleep(2)
         send_weekly_champion(chat_id)
@@ -385,6 +427,7 @@ def send_weekly_champion(chat_id):
     msg = f"بطل الاسبوع 👑🔥\n\n{chr(10).join(lines)}\n\n{top['display']} هو بطل الاسبوع، كفووو 🔥👑"
     send_msg(chat_id, msg)
     weekly_points[chat_id] = {}
+    save_state()
 def send_weekly_story(chat_id):
     if not story_points:
         send_msg(chat_id, "قصة نجاح - بطل الاسبوع 👑\n\nهالاسبوع الكل كان ساكت، يلا الاسبوع الجاي نبي نشوف منو البطل؟ ❤️")
@@ -551,18 +594,21 @@ def webhook():
         last_seen[username] = datetime.utcnow() + timedelta(hours=3)
         if username in missed_sent:
             missed_sent.remove(username)
+        save_state()
         # === الرتب - نحسب كل رسالة من اول شي ===
         is_new = username not in members
         if is_new:
             members[username] = {"count": 1}
             cnt = 1
             msg_count += 1
+            save_state()
             send_msg(chat_id, JOIN_MSG.format(u=username), reply_to=msg_id)
             return "ok", 200
         else:
             members[username]["count"] += 1
             cnt = members[username]["count"]
             msg_count += 1
+            save_state()
             if cnt in [7, 30, 100]:
                 send_msg(chat_id, f"مبروك @{username} 👑\nصرت {get_rank(cnt)}", reply_to=msg_id)
         if low in ["تقرير", "التقرير", "التقرير الاسبوعي", "تقرير الاسبوعي", "تقرير اخبار", "تقرير الاسبوع"]:
@@ -578,6 +624,7 @@ def webhook():
                 low = "صاعد"
             uid = str(user.get("id")); display = get_display(user)
             if chat_id in gold_pred: gold_pred[chat_id]["preds"][uid] = {"choice": low, "display": display}
+            save_state()
             return "ok", 200
         if "اذكار" in low or "ذكر" in low or low == "/اذكار":
             send_msg(chat_id, get_next_azkar(), reply_to=msg_id); return "ok", 200
