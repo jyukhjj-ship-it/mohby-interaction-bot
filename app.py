@@ -101,6 +101,50 @@ def check_news_alert():
         if -15 <= diff <= -5 and f"news-after-{dt}-{title}" not in sent_today:
             send_to_all(f"خلص الخبر يا عائلتي الحلوة 👑❤️\n\n{title} خلص\n\nشفتوا؟ انا قلت لكم انتظروا، عشان احبكم\nالحين السوق بيهدى، تعالوا نحلل مع بعض بهدوء\n\nانا معكم، لا تخافون، عائلتكم معكم\nلا تستعجلون، محبي معكم دايم ❤️👑")
             sent_today.add(f"news-after-{dt}-{title}")
+# === ترجمة الاخبار عربي كامل - للاسبوعي واليومي ===
+def translate_news(title):
+    t = title.lower()
+    if "unemployment rate" in t: return "معدل البطالة"
+    if "average earnings" in t: return "متوسط الأجور"
+    if "core ppi" in t: return "اسعار المنتجين الاساسي"
+    if "ppi" in t: return "اسعار المنتجين"
+    if "core cpi" in t: return "التضخم الاساسي"
+    if "cpi" in t: return "التضخم"
+    if "non-farm" in t or "nonfarm" in t: return "الوظائف - NFP"
+    if "federal funds" in t: return "الفيدرالي - قرار الفائدة"
+    if "official bank rate" in t: return "قرار الفائدة البريطاني"
+    if "unemployment claims" in t: return "طلبات البطالة"
+    if "retail sales" in t: return "مبيعات التجزئة"
+    if "gdp" in t: return "الناتج المحلي"
+    if "ism manufacturing" in t: return "مؤشر مديري المشتريات الصناعي"
+    if "ism services" in t: return "مؤشر مديري المشتريات الخدمي"
+    if "french flash manufacturing" in t: return "مؤشر مديري المشتريات الفرنسي - الصناعي"
+    if "french flash services" in t: return "مؤشر مديري المشتريات الفرنسي - الخدمي"
+    if "german flash manufacturing" in t: return "مؤشر مديري المشتريات الالماني - الصناعي"
+    if "german flash services" in t: return "مؤشر مديري المشتريات الالماني - الخدمي"
+    if "flash manufacturing" in t: return "مؤشر مديري المشتريات - الصناعي"
+    if "flash services" in t: return "مؤشر مديري المشتريات - الخدمي"
+    if "eu economic summit" in t: return "قمة الاتحاد الاوروبي الاقتصادية"
+    if "monetary policy summary" in t: return "ملخص السياسة النقدية"
+    if "existing home sales" in t: return "مبيعات المنازل القائمة"
+    if "new home sales" in t: return "مبيعات المنازل الجديدة"
+    if "building permits" in t: return "تصاريح البناء"
+    if "housing starts" in t: return "بدء بناء المنازل"
+    if "consumer confidence" in t: return "ثقة المستهلك"
+    if "durable goods" in t: return "طلبات السلع المعمرة"
+    if "trade balance" in t: return "الميزان التجاري"
+    if "current account" in t: return "الحساب الجاري"
+    if "industrial production" in t: return "الانتاج الصناعي"
+    if "manufacturing production" in t: return "الانتاج الصناعي"
+    if "services pmi" in t: return "مؤشر مديري المشتريات الخدمي"
+    if "manufacturing pmi" in t: return "مؤشر مديري المشتريات الصناعي"
+    if "composite pmi" in t: return "مؤشر مديري المشتريات المركب"
+    if "jobless claims" in t: return "طلبات البطالة"
+    if "crude oil inventories" in t: return "مخزون النفط الخام"
+    if "natural gas storage" in t: return "مخزون الغاز الطبيعي"
+    if "fomc" in t: return "اجتماع الفيدرالي"
+    if "pmi" in t: return "مؤشر مديري المشتريات"
+    return title
 def get_weekly_news():
     try:
         r = requests.get("https://nfs.faireconomy.media/ff_calendar_thisweek.xml", timeout=10)
@@ -118,18 +162,14 @@ def get_weekly_news():
             day = days_ar.get(d.strftime("%A"), d.strftime("%A"))
             date_str = f"{day} {d.day} {months_ar[d.month]}"
             h = dt_makkah.hour
-            period = "صباحاً" if h < 12 else "عصراً" if h < 15 else "مساءً"
+            period = "صباحا" if h < 12 else "عصرا" if h < 15 else "مساء"
             time_str = dt_makkah.strftime("%I:%M") + f" {period}"
-            title = e.findtext("title")
+            title = translate_news(e.findtext("title"))
             stars = "⭐⭐⭐" if e.findtext("impact") == "High" else "⭐⭐"
-            trans = {"Federal Funds Rate": "الفيدرالي - قرار الفائدة","Non-Farm Employment Change": "الوظائف - NFP","CPI m/m": "التضخم - CPI","Core CPI m/m": "التضخم الاساسي","Unemployment Claims": "طلبات البطالة","Retail Sales m/m": "مبيعات التجزئة","GDP q/q": "الناتج المحلي GDP","ISM Manufacturing PMI": "مؤشر مديري المشتريات","Official Bank Rate": "قرار الفائدة البريطاني",}
-            for k,v in trans.items():
-                if k.lower() in title.lower(): title = v; break
             out.append((date_str, title, time_str, stars))
             if len(out) >= 15: break
-        if not out: out = [("الثلاثاء 15 ديسمبر","الفيدرالي - قرار الفائدة","10:00 مساءً","⭐⭐⭐"),("الاربعاء 16 ديسمبر","الوظائف - NFP","04:30 عصراً","⭐⭐⭐"),("الخميس 17 ديسمبر","التضخم - CPI","04:30 عصراً","⭐⭐⭐")]
         return out
-    except: return [("الثلاثاء 15 ديسمبر","الفيدرالي - قرار الفائدة","10:00 مساءً","⭐⭐⭐"),("الاربعاء 16 ديسمبر","الوظائف - NFP","04:30 عصراً","⭐⭐⭐"),("الخميس 17 ديسمبر","التضخم - CPI","04:30 عصراً","⭐⭐⭐")]
+    except: return []
 def send_weekly_report_to(chat_id):
     news = get_weekly_news()
     grouped = {}
@@ -157,7 +197,7 @@ def send_weekly_report_to(chat_id):
     except: send_msg(chat_id, caption)
 def send_weekly_report():
     for cid in CHAT_IDS: send_weekly_report_to(cid); time.sleep(1)
-# === التقرير اليومي - على الاتفاق - اليوم بس - قوي + وسط - اذا ما فيه كلام منسق ===
+# === التقرير اليومي - عربي كامل - اليوم بس - قوي + وسط - اذا ما فيه كلام منسق ===
 def send_daily_report_to(chat_id):
     try:
         r = requests.get("https://nfs.faireconomy.media/ff_calendar_thisweek.xml", timeout=10)
@@ -178,16 +218,7 @@ def send_daily_report_to(chat_id):
             h = dt_makkah.hour
             period = "صباحا" if h < 12 else "عصرا" if h < 15 else "مساء"
             time_str = dt_makkah.strftime("%I:%M") + f" {period}"
-            title = e.findtext("title")
-            if "CPI" in title: title = "التضخم - CPI"
-            elif "Non-Farm" in title: title = "الوظائف - NFP"
-            elif "Federal Funds" in title: title = "الفيدرالي - قرار الفائدة"
-            elif "Unemployment Claims" in title: title = "طلبات البطالة"
-            elif "Retail Sales" in title: title = "مبيعات التجزئة"
-            elif "GDP" in title: title = "الناتج المحلي GDP"
-            elif "ISM" in title: title = "مؤشر مديري المشتريات"
-            elif "PPI" in title: title = "اسعار المنتجين - PPI"
-            elif "Official Bank Rate" in title: title = "قرار الفائدة البريطاني"
+            title = translate_news(e.findtext("title"))
             stars = "⭐⭐⭐" if e.findtext("impact") == "High" else "⭐⭐"
             today_list.append((time_str, title, stars))
             if len(today_list) >= 7: break
@@ -207,7 +238,8 @@ def send_daily_report_to(chat_id):
         except: send_msg(chat_id, caption)
     except Exception as e:
         print(f"daily error: {e}")
-        send_msg(chat_id, "👑 عائلة محبي - التقرير اليومي 👑\n\nاليوم انتبهوا للاخبار القوية، لا تدخلون وقت الخبر\n\n@Lovers6777")
+        caption2 = f"👑 عائلة محبي - التقرير اليومي 👑\n\n🕋 بتوقيت مكة\n━━━━━━━━━━━━━━━\n\nاليوم ما توجد اخبار قوية ولا وسط يا عائلة ❤️\n\nالسوق هادي اليوم\nتداولوا على التحليل بس\n\nمحبي معكم 👑\n👑 @Lovers6777"
+        send_msg(chat_id, caption2)
 def send_daily_report():
     for cid in CHAT_IDS: send_daily_report_to(cid); time.sleep(1)
 DUA_NAMES_B = ["🤲 دعاء اليوم لـ {name} 👑\n\nاللهم ارزق {name} رزقاً حلالاً طيباً\nاللهم افتح له ابواب الرزق وبارك له في يومه\nاللهم صل وسلم على نبينا محمد ﷺ\n\nقولوا آمين لـ {name} ❤️","🤲 دعاء اليوم لـ {name} 👑\n\nاللهم يا رزاق يا كريم، ارزق {name} من حيث لا يحتسب\nاللهم اجعله من الرابحين دنيا وآخرة\nاللهم صل وسلم على نبينا محمد ﷺ\n\nقولوا آمين لـ {name} ❤️","🤲 دعاء اليوم لـ {name} 👑\n\nاللهم وفق {name} ويسر امره\nاللهم اجعل اليوم يوم ربح وبركة عليه\nاللهم صل وسلم على نبينا محمد ﷺ\n\nالكل يقول آمين لـ {name} ❤️",]
