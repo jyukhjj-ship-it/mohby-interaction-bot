@@ -293,6 +293,47 @@ def get_gold_price():
 def fmt_price(p):
     if p is None: p = last_gold_price["price"]
     return f"{p:,.2f}"
+# === تحليل محبي الذكي - يشيك كل نص ساعة بس يرسل اذا صار شي مهم ===
+last_sent_price = {"price": 0}
+last_sent_trend = {"trend": ""}
+def get_pivot_levels():
+    price = get_gold_price()
+    return {"price": price, "r2": round(price + 30, 2), "r1": round(price + 15, 2), "s1": round(price - 15, 2), "s2": round(price - 30, 2)}
+def get_trend_now(price):
+    if last_sent_price["price"] == 0: return "عرضي"
+    diff = price - last_sent_price["price"]
+    if diff > 5: return "صاعد"
+    if diff < -5: return "نازل"
+    return "عرضي"
+def check_gold_smart(force=False):
+    try:
+        lv = get_pivot_levels()
+        price = lv["price"]
+        if last_sent_price["price"] == 0:
+            last_sent_price["price"] = price
+            last_sent_trend["trend"] = "عرضي"
+            if force:
+                send_to_all(f"تحليل محبي 👑\n\nالذهب الحين {fmt_price(price)}\nمقاومة 1: {fmt_price(lv['r1'])} - مقاومة 2: {fmt_price(lv['r2'])}\nدعم 1: {fmt_price(lv['s1'])} - دعم 2: {fmt_price(lv['s2'])}\n\nراقبوا المستويات، لا تستعجلون ❤️\nمحبي معكم 👑")
+            return
+        diff = price - last_sent_price["price"]
+        trend = get_trend_now(price)
+        if force:
+            t = "صاعد 🔥" if diff > 0 else "نازل 🔴" if diff < 0 else "عرضي ⚪"
+            send_to_all(f"تحليل محبي 👑\n\nالذهب الحين {fmt_price(price)} - الترند: {t}\nمقاومة 1: {fmt_price(lv['r1'])} - مقاومة 2: {fmt_price(lv['r2'])}\nدعم 1: {fmt_price(lv['s1'])} - دعم 2: {fmt_price(lv['s2'])}\n\nراقبوا المستويات، لا تستعجلون ❤️\nمحبي معكم 👑")
+            last_sent_price["price"] = price
+            return
+        if abs(diff) >= 10:
+            if diff > 0: msg = f"تحرك الذهب 👑🔥\n\nالذهب الحين {fmt_price(price)}، كان {fmt_price(last_sent_price['price'])}، صعد {abs(diff):.1f} دولار\n\nمقاومة 1: {fmt_price(lv['r1'])} - مقاومة 2: {fmt_price(lv['r2'])}\nدعم 1: {fmt_price(lv['s1'])} - دعم 2: {fmt_price(lv['s2'])}\n\nراقبوا المقاومة، لا تستعجلون ❤️\nمحبي معكم 👑"
+            else: msg = f"تحرك الذهب 👑🔥\n\nالذهب الحين {fmt_price(price)}، كان {fmt_price(last_sent_price['price'])}، نزل {abs(diff):.1f} دولار\n\nمقاومة 1: {fmt_price(lv['r1'])} - مقاومة 2: {fmt_price(lv['r2'])}\nدعم 1: {fmt_price(lv['s1'])} - دعم 2: {fmt_price(lv['s2'])}\n\nراقبوا الدعم، لا تستعجلون ❤️\nمحبي معكم 👑"
+            send_to_all(msg); last_sent_price["price"] = price; last_sent_trend["trend"] = trend; return
+        for level, name in [(lv['r1'], "المقاومة 1"), (lv['r2'], "المقاومة 2"), (lv['s1'], "الدعم 1"), (lv['s2'], "الدعم 2")]:
+            if abs(price - level) <= 5:
+                msg = f"تنبيه محبي 👑⚠️\n\nالذهب الحين {fmt_price(price)}، وصل قريب من {name} {fmt_price(level)}\n\nلا تستعجلون، راقبوا هل بيرتد ولا بيكسر\nانتظروا شمعة تأكيد، محبي معكم ❤️👑"
+                send_to_all(msg); last_sent_price["price"] = price; return
+        if trend != last_sent_trend["trend"] and trend != "عرضي":
+            msg = f"تغير الترند 👑\n\nالذهب كان {last_sent_trend['trend']} وصار {trend} الحين {fmt_price(price)}\n\nانتبهوا، السوق تغير، راقبوا المستويات\nمحبي معكم 👑"
+            send_to_all(msg); last_sent_trend["trend"] = trend; last_sent_price["price"] = price; return
+    except: pass
 def get_display(user):
     uname = user.get("username")
     if uname: return f"@{uname}"
@@ -455,6 +496,9 @@ def plan_loop():
                 if now.weekday() == 3: send_to_all("ليلة جمعة مباركة يا عائلتي ❤️👑\n\nاليوم لا صفقات، بس سوالف بينكم\nمنو تعب؟ منو ربح؟ منو خسر؟\n\nيلا سوالفوا مع بعض، وكل واحد يطمن على الثاني ❤️\n\nبكرا الجمعة راحة، الا اذا شفت فرصة حلوة 👑\n\nمحبي يقرا كل شي بعدين ❤️")
                 else: send_to_all("تصبحون على خير يا عائلتي 👑\nباجر يوم جديد وصفقة جديدة ❤️")
                 sent_today.add(f"{now.date()}-2330")
+            if now.minute in [0, 30] and f"{now.date()}-{now.hour}-{now.minute}-smart" not in sent_today:
+                check_gold_smart()
+                sent_today.add(f"{now.date()}-{now.hour}-{now.minute}-smart")
             check_news_alert()
         except: pass
         time.sleep(20)
@@ -488,6 +532,8 @@ def webhook():
             send_weekly_report_to(chat_id); return "ok", 200
         if low in ["تقرير يومي", "التقرير اليومي", "تقرير اليوم"]:
             send_daily_report_to(chat_id); return "ok", 200
+        if low in ["تحليل", "التحليل", "تحليل الذهب", "تحليل اليوم"]:
+            check_gold_smart(force=True); return "ok", 200
         if low in ["صاعد", "نازل", "هابط", "هبوط", "صعود", "نزول", "فوق", "تحت"] and chat_id in gold_pred_active:
             if low in ["هابط", "هبوط", "نزول", "تحت"]: low = "نازل"
             if low in ["صعود", "فوق"]: low = "صاعد"
