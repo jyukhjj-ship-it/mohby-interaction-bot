@@ -101,7 +101,6 @@ def check_news_alert():
         if -15 <= diff <= -5 and f"news-after-{dt}-{title}" not in sent_today:
             send_to_all(f"خلص الخبر يا عائلتي الحلوة 👑❤️\n\n{title} خلص\n\nشفتوا؟ انا قلت لكم انتظروا، عشان احبكم\nالحين السوق بيهدى، تعالوا نحلل مع بعض بهدوء\n\nانا معكم، لا تخافون، عائلتكم معكم\nلا تستعجلون، محبي معكم دايم ❤️👑")
             sent_today.add(f"news-after-{dt}-{title}")
-# === ترجمة الاخبار عربي كامل - للاسبوعي واليومي ===
 def translate_news(title):
     t = title.lower()
     if "unemployment rate" in t: return "معدل البطالة"
@@ -145,6 +144,7 @@ def translate_news(title):
     if "fomc" in t: return "اجتماع الفيدرالي"
     if "pmi" in t: return "مؤشر مديري المشتريات"
     return title
+# === الاسبوعي - معدل - ما يطلع فاضي ابدا ===
 def get_weekly_news():
     try:
         r = requests.get("https://nfs.faireconomy.media/ff_calendar_thisweek.xml", timeout=10)
@@ -152,11 +152,12 @@ def get_weekly_news():
         now = datetime.utcnow() + timedelta(hours=3)
         days_ar = {"Monday":"الاثنين","Tuesday":"الثلاثاء","Wednesday":"الاربعاء","Thursday":"الخميس","Friday":"الجمعة","Saturday":"السبت","Sunday":"الاحد"}
         months_ar = {1:"يناير",2:"فبراير",3:"مارس",4:"ابريل",5:"مايو",6:"يونيو",7:"يوليو",8:"اغسطس",9:"سبتمبر",10:"اكتوبر",11:"نوفمبر",12:"ديسمبر"}
-        out = []
+        all_events = []
         for e in root.findall("event"):
-            if e.findtext("country") not in ["USD","GBP","EUR"] or e.findtext("impact") not in ["High","Medium"]: continue
-            d = datetime.strptime(e.findtext("date"), "%m-%d-%Y").date()
-            if d < now.date() or (d - now.date()).days > 7: continue
+            if e.findtext("country") not in ["USD","GBP","EUR"]: continue
+            if e.findtext("impact") not in ["High","Medium"]: continue
+            try: d = datetime.strptime(e.findtext("date"), "%m-%d-%Y").date()
+            except: continue
             t_us = datetime.strptime(e.findtext("time"), "%I:%M%p")
             dt_makkah = to_makkah(d, t_us)
             day = days_ar.get(d.strftime("%A"), d.strftime("%A"))
@@ -166,12 +167,30 @@ def get_weekly_news():
             time_str = dt_makkah.strftime("%I:%M") + f" {period}"
             title = translate_news(e.findtext("title"))
             stars = "⭐⭐⭐" if e.findtext("impact") == "High" else "⭐⭐"
+            all_events.append((d, date_str, title, time_str, stars))
+        out = []
+        for d, date_str, title, time_str, stars in all_events:
+            if d < now.date() or (d - now.date()).days > 7: continue
             out.append((date_str, title, time_str, stars))
             if len(out) >= 15: break
+        if not out:
+            all_events.sort(key=lambda x: x[0])
+            for d, date_str, title, time_str, stars in all_events:
+                if d < now.date(): continue
+                out.append((date_str, title, time_str, stars))
+                if len(out) >= 15: break
+        if not out:
+            for d, date_str, title, time_str, stars in all_events[:15]:
+                out.append((date_str, title, time_str, stars))
         return out
     except: return []
 def send_weekly_report_to(chat_id):
     news = get_weekly_news()
+    if not news:
+        caption = f"👑 عائلة محبي - التقرير الأسبوعي الملكي 👑\n\n🕋 بتوقيت مكة المكرمة\n━━━━━━━━━━━━━━━\n\nهالاسبوع ما توجد اخبار قوية ولا وسط يا عائلة ❤️\n\nالسوق هادي هالاسبوع\nتداولوا على التحليل بس\n\nمحبي معكم 👑\n👑 @Lovers6777\n🔗 {CHANNEL_LINK}"
+        try: send_photo(chat_id, WEEKLY_PHOTO, caption)
+        except: send_msg(chat_id, caption)
+        return
     grouped = {}
     for date_str, title, time_str, stars in news:
         if date_str not in grouped: grouped[date_str] = []
@@ -197,7 +216,6 @@ def send_weekly_report_to(chat_id):
     except: send_msg(chat_id, caption)
 def send_weekly_report():
     for cid in CHAT_IDS: send_weekly_report_to(cid); time.sleep(1)
-# === التقرير اليومي - عربي كامل - اليوم بس - قوي + وسط - اذا ما فيه كلام منسق ===
 def send_daily_report_to(chat_id):
     try:
         r = requests.get("https://nfs.faireconomy.media/ff_calendar_thisweek.xml", timeout=10)
