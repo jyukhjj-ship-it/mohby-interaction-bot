@@ -33,7 +33,6 @@ WEEKLY_PHOTO = "AgACAgQAAx0CfOkw8gACCsVrHu7MrW2wJ07o9oGq3zFEeoFzsgACeBFrG-t_-FBJ
 DAILY_PHOTO = WEEKLY_PHOTO
 CHANNEL_LINK = "https://t.me/+mNLq4Ugf-IQ2MjNk"
 PRIVATE_LINK = "https://t.me/Lovers6777"
-# === حفظ بـ Upstash - ما ينمسح ابدا ===
 UPSTASH_URL = os.environ.get("UPSTASH_REDIS_REST_URL", "").rstrip("/")
 UPSTASH_TOKEN = os.environ.get("UPSTASH_REDIS_REST_TOKEN", "")
 def save_state():
@@ -158,7 +157,7 @@ def send_weekly_report_to(chat_id):
     except: send_msg(chat_id, caption)
 def send_weekly_report():
     for cid in CHAT_IDS: send_weekly_report_to(cid); time.sleep(1)
-# === التقرير اليومي - معدل - USD + High + Medium - نظيف بدون قلب ===
+# === التقرير اليومي - على الاتفاق - اليوم بس - قوي + وسط - اذا ما فيه كلام منسق ===
 def send_daily_report_to(chat_id):
     try:
         r = requests.get("https://nfs.faireconomy.media/ff_calendar_thisweek.xml", timeout=10)
@@ -170,8 +169,8 @@ def send_daily_report_to(chat_id):
         date_str = f"{day} {now.day} {months_ar[now.month]}"
         today_list = []
         for e in root.findall("event"):
-            if e.findtext("country") != "USD": continue
-            if e.findtext("impact") not in ["High", "Medium"]: continue
+            if e.findtext("country") not in ["USD","GBP","EUR"]: continue
+            if e.findtext("impact") not in ["High","Medium"]: continue
             d = datetime.strptime(e.findtext("date"), "%m-%d-%Y").date()
             if d != now.date(): continue
             t_us = datetime.strptime(e.findtext("time"), "%I:%M%p")
@@ -188,11 +187,12 @@ def send_daily_report_to(chat_id):
             elif "GDP" in title: title = "الناتج المحلي GDP"
             elif "ISM" in title: title = "مؤشر مديري المشتريات"
             elif "PPI" in title: title = "اسعار المنتجين - PPI"
+            elif "Official Bank Rate" in title: title = "قرار الفائدة البريطاني"
             stars = "⭐⭐⭐" if e.findtext("impact") == "High" else "⭐⭐"
             today_list.append((time_str, title, stars))
             if len(today_list) >= 7: break
         if not today_list:
-            caption = f"👑 عائلة محبي - التقرير اليومي 👑\n\n📅 {date_str}\n🕋 بتوقيت مكة\n━━━━━━━━━━━━━━━\n\nاليوم ما فيه اخبار قوية يا عائلة ❤️\nالسوق هادي، تداولوا على التحليل بس\n\n⚠️ لا تدخل وقت الخبر\nانتظر السوق يهدى، بعدين حلل وادخل نظيف\n\n❤️ انت بعائلة محبي، انت بامان\n👑 @Lovers6777"
+            caption = f"👑 عائلة محبي - التقرير اليومي 👑\n\n📅 {date_str}\n🕋 بتوقيت مكة\n━━━━━━━━━━━━━━━\n\nاليوم ما توجد اخبار قوية ولا وسط يا عائلة ❤️\n\nالسوق هادي اليوم\nتداولوا على التحليل بس\nلا تستعجلون، ولا تتهورون\n\nمحبي معكم، وعائلة محبي معكم 👑\n\n❤️ انت بعائلة محبي، انت بامان\n👑 @Lovers6777"
             try: send_photo(chat_id, DAILY_PHOTO, caption)
             except: send_msg(chat_id, caption)
             return
@@ -284,7 +284,6 @@ def get_gold_price():
 def fmt_price(p):
     if p is None: p = last_gold_price["price"]
     return f"{p:,.2f}"
-# === تحليل محبي الذكي - مرتب + ترند دايم ===
 last_sent_price = {"price": 0}
 last_sent_trend = {"trend": ""}
 def get_pivot_levels():
@@ -334,7 +333,6 @@ def check_gold_smart(force=False):
             msg = f"👑 تغير الترند 👑\n\nالذهب كان: {last_sent_trend['trend']}\nوصار: {trend}\nالحين: {fmt_price(price)}\n\nانتبهوا، السوق تغير، راقبوا المستويات\nمحبي معكم 👑"
             send_to_all(msg); last_sent_trend["trend"] = trend; last_sent_price["price"] = price; return
     except: pass
-# === رسائل الصباح + الخاص - اللي اتفقنا عليها - 8:05 محذوفة ===
 def send_morning_analysis():
     try:
         lv = get_pivot_levels()
@@ -448,7 +446,6 @@ def plan_loop():
                 send_to_all(get_next_dua()); time.sleep(2); send_voice_to_all(); sent_today.add(f"{now.date()}-7")
             if now.hour == 8 and now.minute == 0 and f"{now.date()}-morning-analysis" not in sent_today:
                 send_morning_analysis(); sent_today.add(f"{now.date()}-morning-analysis")
-            # 8:05 محذوفة - ما نرسل رسالة خاص للكل ابدا، بس نرد على اللي يسأل
             if now.hour == 8 and now.minute == 15 and f"{now.date()}-daily-report" not in sent_today:
                 if now.weekday() not in [5, 6]: send_daily_report()
                 sent_today.add(f"{now.date()}-daily-report")
@@ -545,7 +542,6 @@ def webhook():
         else:
             members[username]["count"] += 1; cnt = members[username]["count"]; msg_count += 1; save_state()
             if cnt in [7, 30, 100]: send_msg(chat_id, f"مبروك @{username} 👑\nصرت {get_rank(cnt)}", reply_to=msg_id)
-        # === رسالة الخاص - اذا سأل عن دخول / ستوب / هدف - على طول ===
         if any(x in low for x in ["كيف ادخل", "وين ادخل", "متى ادخل", "وين الدخول", "نقطة الدخول", "نقطه الدخول", "وين الستوب", "وين ستوب", "وين احط الستوب", "ستوب", "وين الهدف", "كم الهدف", "وين اخرج", "وين الخروج", "شرح", "اشرح", "اشرحلي", "ما فهمت", "خاص", "دورة", "دوره", "اشترك", "علمني", "تعلمني", "كيف اعرف التأكيد", "كيف اعرف التاكيد", "تاكيد", "تأكيد", "tp", "sl"]):
             send_private_reply(chat_id, username, msg_id)
             return "ok", 200
