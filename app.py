@@ -1,7 +1,7 @@
 import os, random, threading, time, json
 from flask import Flask, request
 import requests
-from datetime import datetime, timedelta, date
+from datetime import datetime, timedelta, date, timezone
 import xml.etree.ElementTree as ET
 app = Flask(__name__)
 BOT_TOKEN = os.environ.get("BOT_TOKEN", "")
@@ -29,12 +29,15 @@ story_points = {}
 last_seen = {}
 missed_sent = set()
 last_gold_price = {"price": 4339.40}
+# الاسبوعي - لا تحركه، مثل ما هو
 WEEKLY_PHOTO = "AgACAgQAAx0CfOkw8gACCsVrHu7MrW2wJ07o9oGq3zFEeoFzsgACeBFrG-t_-FBJKz6vYjWqLwEAAwIAA3kAAz0E"
-DAILY_PHOTO = WEEKLY_PHOTO
+# اليومي - صورة جديدة، ارسل الصورة اللي رسلتها لك للبوت وخذ File ID وحطه هنا
+DAILY_PHOTO = "حط_هنا_File_ID_صورة_اليومي"
 CHANNEL_LINK = "https://t.me/+mNLq4Ugf-IQ2MjNk"
 PRIVATE_LINK = "https://t.me/Lovers6777"
 UPSTASH_URL = os.environ.get("UPSTASH_REDIS_REST_URL", "").rstrip("/")
 UPSTASH_TOKEN = os.environ.get("UPSTASH_REDIS_REST_TOKEN", "")
+MAKKAH_TZ = timezone(timedelta(hours=3))
 def save_state():
     if not UPSTASH_URL or not UPSTASH_TOKEN: return
     try:
@@ -60,31 +63,21 @@ def load_state():
         msg_count = data.get("msg_count", 0)
     except: pass
 load_state()
-def is_us_summer(d):
-    mar1 = date(d.year, 3, 1)
-    first_sun_mar = mar1 + timedelta(days=(6 - mar1.weekday()) % 7)
-    second_sun_mar = first_sun_mar + timedelta(days=7)
-    nov1 = date(d.year, 11, 1)
-    first_sun_nov = nov1 + timedelta(days=(6 - nov1.weekday()) % 7)
-    return second_sun_mar <= d < first_sun_nov
-def get_makkah_offset(d):
-    if is_us_summer(d): return 7
-    else: return 8
-def to_makkah(d, t_us):
-    return datetime.combine(d, t_us.time()) + timedelta(hours=get_makkah_offset(d))
 def parse_event_time(raw):
     raw = (raw or "").strip()
     if not raw or "All" in raw or "Tentative" in raw or ":" not in raw: return None
     try: return datetime.strptime(raw, "%I:%M%p")
     except: return None
 def translate_news(title, country=""):
-    t = (title or "").lower()
+    t = (title or "").lower().strip()
     suffix = ""
-    if "m/m" in t or "mom" in t: suffix = " - شهري"
+    if "m/m" in t: suffix = " - شهري"
     elif "y/y" in t or "yoy" in t: suffix = " - سنوي"
     elif "q/q" in t: suffix = " - ربع سنوي"
     base = title
-    if "employment change" in t: base = "تغير التوظيف"
+    if "monetary policy summary" in t: base = "ملخص السياسة النقدية"
+    elif "eu economic summit" in t: base = "قمة الاتحاد الاوروبي الاقتصادية"
+    elif "employment change" in t: base = "تغير التوظيف"
     elif "unemployment rate" in t: base = "معدل البطالة"
     elif "average earnings" in t: base = "متوسط الأجور"
     elif "core ppi" in t: base = "اسعار المنتجين الاساسي"
@@ -134,7 +127,7 @@ def translate_news(title, country=""):
     elif "pmi" in t: base = "مؤشر مديري المشتريات"
     if country: return f"{country} - {base}{suffix}"
     return f"{base}{suffix}"
-# ===== دالة وحدة للاخبار - الاسبوعي واليومي =====
+# ===== دالة وحدة للاخبار - اسبوعي ويومي =====
 _ff_cache = {"time": None, "raw": []}
 def get_all_news():
     global _ff_cache
@@ -158,7 +151,10 @@ def get_all_news():
                             t_us = parse_event_time(e.findtext("time"))
                             if t_us is None: continue
                             d = datetime.strptime(e.findtext("date"), "%m-%d-%Y").date()
-                            raw_all.append({"country": e.findtext("country"), "impact": e.findtext("impact"), "title": e.findtext("title"), "_dt_us": datetime.combine(d, t_us.time())})
+                            # XML وقته امريكي ET -5، نحوله لمكة صح
+                            dt_et = datetime.combine(d, t_us.time()).replace(tzinfo=timezone(timedelta(hours=-5)))
+                            dt_makkah = dt_et.astimezone(MAKKAH_TZ).replace(tzinfo=None)
+                            raw_all.append({"country": e.findtext("country"), "impact": e.findtext("impact"), "title": e.findtext("title"), "_dt_makkah": dt_makkah})
                         except: continue
                 except: pass
         if raw_all: _ff_cache = {"time": datetime.utcnow(), "raw": raw_all}
@@ -168,21 +164,21 @@ def get_all_news():
     seen = set()
     for e in raw_all:
         try:
-            country = e.get("country") or ""
+            country = (e.get("country") or "").strip()
             if country not in ["USD","GBP","EUR","JPY","CAD","AUD","CHF"]: continue
             if e.get("impact") not in ["High","Medium"]: continue
-            orig_title = e.get("title", "")
-            if "_dt_us" in e:
-                dt_makkah = to_makkah(e["_dt_us"].date(), e["_dt_us"])
+            orig = (e.get("title") or "").strip()
+            if "_dt_makkah" in e:
+                dt_makkah = e["_dt_makkah"]
             else:
                 raw_date = e.get("date") or e.get("datetime") or ""
                 if not raw_date: continue
-                dt_us = datetime.fromisoformat(str(raw_date).replace("Z", "+00:00")).replace(tzinfo=None)
-                dt_makkah = dt_us + timedelta(hours=8)
-            # كل خبر بيومه على توقيت مكة
+                dt_raw = datetime.fromisoformat(str(raw_date).replace("Z", "+00:00"))
+                if dt_raw.tzinfo is None: dt_raw = dt_raw.replace(tzinfo=timezone.utc)
+                dt_makkah = dt_raw.astimezone(MAKKAH_TZ).replace(tzinfo=None)
             d_makkah = dt_makkah.date()
-            # ازالة التكرار الحقيقي: نفس الدولة + نفس الخبر الاصلي + نفس وقت مكة
-            key = (country, orig_title, str(dt_makkah))
+            norm_title = " ".join(orig.lower().split())
+            key = (country, norm_title, str(dt_makkah))
             if key in seen: continue
             seen.add(key)
             day = days_ar.get(d_makkah.strftime("%A"), d_makkah.strftime("%A"))
@@ -190,7 +186,7 @@ def get_all_news():
             h = dt_makkah.hour
             period = "صباحا" if h < 12 else "عصرا" if h < 15 else "مساء"
             time_str = dt_makkah.strftime("%I:%M") + f" {period}"
-            title = translate_news(orig_title, country)
+            title = translate_news(orig, country)
             stars = "⭐⭐⭐" if e.get("impact") == "High" else "⭐⭐"
             out.append({"date_str": date_str, "title": title, "time_str": time_str, "stars": stars, "dt": dt_makkah, "country": country})
         except: continue
@@ -244,7 +240,7 @@ def check_news_alert():
             sent_today.add(f"news-after-{dt}-{title}")
 def send_weekly_report_to(chat_id):
     all_n = get_all_news()
-    try: requests.post(f"https://api.telegram.org/bot{BOT_TOKEN}/sendPhoto", json={"chat_id": chat_id, "photo": WEEKLY_PHOTO, "caption": "التقرير الأسبوعي الملكي"}, timeout=15)
+    try: requests.post(f"https://api.telegram.org/bot{BOT_TOKEN}/sendPhoto", json={"chat_id": chat_id, "photo": WEEKLY_PHOTO, "caption": "📊 التقرير الأسبوعي الملكي\nبتوقيت مكة"}, timeout=15)
     except: pass
     time.sleep(1)
     if not all_n:
@@ -269,7 +265,7 @@ def send_daily_report_to(chat_id):
         date_str = f"{day} {now.day} {months_ar[now.month]}"
         all_n = get_all_news()
         today_list = [x for x in all_n if x["dt"].date() == now.date()][:12]
-        try: requests.post(f"https://api.telegram.org/bot{BOT_TOKEN}/sendPhoto", json={"chat_id": chat_id, "photo": DAILY_PHOTO, "caption": "التقرير اليومي"}, timeout=15)
+        try: requests.post(f"https://api.telegram.org/bot{BOT_TOKEN}/sendPhoto", json={"chat_id": chat_id, "photo": DAILY_PHOTO, "caption": f"📅 التقرير اليومي - {date_str}\nبتوقيت مكة"}, timeout=15)
         except: pass
         time.sleep(1)
         if not today_list:
@@ -569,8 +565,8 @@ def plan_loop():
                 if wd in [6,0,1,2,3]:
                     for cid in CHAT_IDS: send_gold_prediction(cid)
                     sent_today.add(f"{now.date()}-gold-pred")
-            summer = is_us_summer(now.date())
-            is_result_time = (summer and now.hour == 1 and now.minute == 1) or ((not summer) and now.hour == 2 and now.minute == 1)
+            summer = False
+            is_result_time = (now.hour == 2 and now.minute == 1)
             if is_result_time and f"{now.date()}-gold-res" not in sent_today:
                 is_friday = (now.weekday() == 4)
                 for cid in CHAT_IDS: resolve_gold(cid, is_friday)
