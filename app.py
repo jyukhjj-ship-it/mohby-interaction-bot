@@ -125,7 +125,7 @@ _ff_cache = {"time": None, "raw": []}
 def parse_ff_datetime(e):
     # كل اوقات ForexFactory UTC -> مكة +3 بس
     # 1 - datetimeUtc اولوية
-    for key in ["datetimeUtc", "datetime", "dateTime"]:
+    for key in ["datetimeUtc", "datetime", "dateTime", "date", "dateUtc"]:
         v = e.get(key)
         if not v: continue
         s = str(v).strip()
