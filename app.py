@@ -32,6 +32,7 @@ last_gold_price = {"price": 4339.40}
 WEEKLY_PHOTO = "AgACAgQAAx0CfOkw8gACCsVrHu7MrW2wJ07o9oGq3zFEeoFzsgACeBFrG-t_-FBJKz6vYjWqLwEAAwIAA3kAAz0E"
 DAILY_PHOTO = WEEKLY_PHOTO
 CHANNEL_LINK = "https://t.me/+mNLq4Ugf-IQ2MjNk"
+PRIVATE_LINK = "https://t.me/Lovers6777"
 # === حفظ بـ Upstash - ما ينمسح ابدا ===
 UPSTASH_URL = os.environ.get("UPSTASH_REDIS_REST_URL", "").rstrip("/")
 UPSTASH_TOKEN = os.environ.get("UPSTASH_REDIS_REST_TOKEN", "")
@@ -293,7 +294,7 @@ def get_gold_price():
 def fmt_price(p):
     if p is None: p = last_gold_price["price"]
     return f"{p:,.2f}"
-# === تحليل محبي الذكي - يشيك كل نص ساعة بس يرسل اذا صار شي مهم ===
+# === تحليل محبي الذكي - مرتب + ترند دايم ===
 last_sent_price = {"price": 0}
 last_sent_trend = {"trend": ""}
 def get_pivot_levels():
@@ -305,6 +306,13 @@ def get_trend_now(price):
     if diff > 5: return "صاعد"
     if diff < -5: return "نازل"
     return "عرضي"
+def get_trend_txt(price):
+    diff = price - last_sent_price["price"] if last_sent_price["price"] != 0 else 0
+    if diff > 2: return "صاعد 🟢📈"
+    if diff < -2: return "نازل 🔴📉"
+    if last_sent_trend["trend"] == "صاعد": return "صاعد 🟢📈"
+    if last_sent_trend["trend"] == "نازل": return "نازل 🔴📉"
+    return "عرضي ⚪"
 def check_gold_smart(force=False):
     try:
         lv = get_pivot_levels()
@@ -313,26 +321,47 @@ def check_gold_smart(force=False):
             last_sent_price["price"] = price
             last_sent_trend["trend"] = "عرضي"
             if force:
-                send_to_all(f"تحليل محبي 👑\n\nالذهب الحين {fmt_price(price)}\nمقاومة 1: {fmt_price(lv['r1'])} - مقاومة 2: {fmt_price(lv['r2'])}\nدعم 1: {fmt_price(lv['s1'])} - دعم 2: {fmt_price(lv['s2'])}\n\nراقبوا المستويات، لا تستعجلون ❤️\nمحبي معكم 👑")
+                send_to_all(f"👑 تحليل محبي 👑\n\nالذهب الحين: {fmt_price(price)}\nالترند: عرضي ⚪\n\n🔴 مقاومة 2: {fmt_price(lv['r2'])}\n🔴 مقاومة 1: {fmt_price(lv['r1'])}\n\n🟢 دعم 1: {fmt_price(lv['s1'])}\n🟢 دعم 2: {fmt_price(lv['s2'])}\n\nراقبوا المستويات، لا تستعجلون ❤️\nمحبي معكم 👑")
             return
         diff = price - last_sent_price["price"]
         trend = get_trend_now(price)
+        trend_txt = get_trend_txt(price)
         if force:
-            t = "صاعد 🔥" if diff > 0 else "نازل 🔴" if diff < 0 else "عرضي ⚪"
-            send_to_all(f"تحليل محبي 👑\n\nالذهب الحين {fmt_price(price)} - الترند: {t}\nمقاومة 1: {fmt_price(lv['r1'])} - مقاومة 2: {fmt_price(lv['r2'])}\nدعم 1: {fmt_price(lv['s1'])} - دعم 2: {fmt_price(lv['s2'])}\n\nراقبوا المستويات، لا تستعجلون ❤️\nمحبي معكم 👑")
+            send_to_all(f"👑 تحليل محبي 👑\n\nالذهب الحين: {fmt_price(price)}\nالترند: {trend_txt}\n\n🔴 مقاومة 2: {fmt_price(lv['r2'])}\n🔴 مقاومة 1: {fmt_price(lv['r1'])}\n\n🟢 دعم 1: {fmt_price(lv['s1'])}\n🟢 دعم 2: {fmt_price(lv['s2'])}\n\nراقبوا المستويات، لا تستعجلون ❤️\nمحبي معكم 👑")
             last_sent_price["price"] = price
             return
         if abs(diff) >= 10:
-            if diff > 0: msg = f"تحرك الذهب 👑🔥\n\nالذهب الحين {fmt_price(price)}، كان {fmt_price(last_sent_price['price'])}، صعد {abs(diff):.1f} دولار\n\nمقاومة 1: {fmt_price(lv['r1'])} - مقاومة 2: {fmt_price(lv['r2'])}\nدعم 1: {fmt_price(lv['s1'])} - دعم 2: {fmt_price(lv['s2'])}\n\nراقبوا المقاومة، لا تستعجلون ❤️\nمحبي معكم 👑"
-            else: msg = f"تحرك الذهب 👑🔥\n\nالذهب الحين {fmt_price(price)}، كان {fmt_price(last_sent_price['price'])}، نزل {abs(diff):.1f} دولار\n\nمقاومة 1: {fmt_price(lv['r1'])} - مقاومة 2: {fmt_price(lv['r2'])}\nدعم 1: {fmt_price(lv['s1'])} - دعم 2: {fmt_price(lv['s2'])}\n\nراقبوا الدعم، لا تستعجلون ❤️\nمحبي معكم 👑"
+            if diff > 0:
+                msg = f"👑 تحرك الذهب 🟢📈\n\nالذهب الحين: {fmt_price(price)}\nكان: {fmt_price(last_sent_price['price'])}\nصعد: {abs(diff):.1f} دولار\nالترند: صاعد 🟢📈\n\n🔴 مقاومة 2: {fmt_price(lv['r2'])}\n🔴 مقاومة 1: {fmt_price(lv['r1'])}\n\n🟢 دعم 1: {fmt_price(lv['s1'])}\n🟢 دعم 2: {fmt_price(lv['s2'])}\n\nراقبوا المقاومة، لا تستعجلون ❤️\nمحبي معكم 👑"
+            else:
+                msg = f"👑 تحرك الذهب 🔴📉\n\nالذهب الحين: {fmt_price(price)}\nكان: {fmt_price(last_sent_price['price'])}\nنزل: {abs(diff):.1f} دولار\nالترند: نازل 🔴📉\n\n🔴 مقاومة 2: {fmt_price(lv['r2'])}\n🔴 مقاومة 1: {fmt_price(lv['r1'])}\n\n🟢 دعم 1: {fmt_price(lv['s1'])}\n🟢 دعم 2: {fmt_price(lv['s2'])}\n\nراقبوا الدعم، لا تستعجلون ❤️\nمحبي معكم 👑"
             send_to_all(msg); last_sent_price["price"] = price; last_sent_trend["trend"] = trend; return
         for level, name in [(lv['r1'], "المقاومة 1"), (lv['r2'], "المقاومة 2"), (lv['s1'], "الدعم 1"), (lv['s2'], "الدعم 2")]:
             if abs(price - level) <= 5:
-                msg = f"تنبيه محبي 👑⚠️\n\nالذهب الحين {fmt_price(price)}، وصل قريب من {name} {fmt_price(level)}\n\nلا تستعجلون، راقبوا هل بيرتد ولا بيكسر\nانتظروا شمعة تأكيد، محبي معكم ❤️👑"
+                msg = f"👑 تنبيه محبي ⚠️\n\nالذهب الحين: {fmt_price(price)}\nالترند: {trend_txt}\nوصل قريب من {name}: {fmt_price(level)}\n\nلا تستعجلون، راقبوا هل بيرتد ولا بيكسر\nانتظروا شمعة تأكيد، محبي معكم ❤️👑"
                 send_to_all(msg); last_sent_price["price"] = price; return
         if trend != last_sent_trend["trend"] and trend != "عرضي":
-            msg = f"تغير الترند 👑\n\nالذهب كان {last_sent_trend['trend']} وصار {trend} الحين {fmt_price(price)}\n\nانتبهوا، السوق تغير، راقبوا المستويات\nمحبي معكم 👑"
+            msg = f"👑 تغير الترند 👑\n\nالذهب كان: {last_sent_trend['trend']}\nوصار: {trend}\nالحين: {fmt_price(price)}\n\nانتبهوا، السوق تغير، راقبوا المستويات\nمحبي معكم 👑"
             send_to_all(msg); last_sent_trend["trend"] = trend; last_sent_price["price"] = price; return
+    except: pass
+# === رسائل الصباح + الخاص - اللي اتفقنا عليها ===
+def send_morning_analysis():
+    try:
+        lv = get_pivot_levels()
+        price = lv["price"]
+        trend_txt = get_trend_txt(price)
+        msg = f"👑 تحليل محبي - صباح الخير يا عائلة 👑\n\nالذهب الحين: {fmt_price(price)}\nالترند: {trend_txt}\n\n🔴 مقاومة 2: {fmt_price(lv['r2'])}\n🔴 مقاومة 1: {fmt_price(lv['r1'])}\n\n🟢 دعم 1: {fmt_price(lv['s1'])}\n🟢 دعم 2: {fmt_price(lv['s2'])}\n\nللمبتدئ يا عائلة 👑\nالسعر الحين قريب من الدعم 1\nيعني شنو دعم؟\nالدعم هو المكان اللي السعر ينزل له ويرجع يصعد منه\nاذا وصل الدعم وطلعت شمعة خضرا، هذي علامة ان المشترين دخلوا\nلا تدخل على طول، انتظر شمعة تأكيد\nهذا هو الفرق بين اللي يدخل بعشوائية، واللي يدخل بفهم ❤️"
+        send_to_all(msg)
+    except: pass
+def send_private_invite():
+    try:
+        msg = f"تبي تتعلم كيف تعرف التأكيد؟\nوكيف تحط الستوب والهدف صح؟\n\nهذي التفاصيل ما ارسلها بالعام، لانها خاصة\nاللي يبي يتعلمها صح، يكلمني خاص 👑\n\nانا اشرح له واحد واحد، مو مثل القروب\n\n👑 كلمني خاص من هنا 👇\n{PRIVATE_LINK}"
+        send_to_all(msg)
+    except: pass
+def send_private_reply(chat_id, username, reply_to):
+    try:
+        msg = f"@{username} تبي تتعلم كيف تعرف التأكيد؟\nوكيف تحط الستوب والهدف صح؟\n\nهذي التفاصيل ما ارسلها بالعام، لانها خاصة\nاللي يبي يتعلمها صح، يكلمني خاص 👑\n\nانا اشرح لك واحد واحد، مو مثل القروب\n\n👑 كلمني خاص من هنا 👇\n{PRIVATE_LINK}"
+        send_msg(chat_id, msg, reply_to=reply_to)
     except: pass
 def get_display(user):
     uname = user.get("username")
@@ -432,6 +461,10 @@ def plan_loop():
                 send_to_all("<b>@الكل</b>\n\nاصحوا يا عائلة 👑⏰\nدعاء الصباح بعد دقيقة، جهزوا نفسكم ❤️"); sent_today.add(f"{now.date()}-659")
             if now.hour == 7 and now.minute == 0 and f"{now.date()}-7" not in sent_today:
                 send_to_all(get_next_dua()); time.sleep(2); send_voice_to_all(); sent_today.add(f"{now.date()}-7")
+            if now.hour == 8 and now.minute == 0 and f"{now.date()}-morning-analysis" not in sent_today:
+                send_morning_analysis(); sent_today.add(f"{now.date()}-morning-analysis")
+            if now.hour == 8 and now.minute == 5 and f"{now.date()}-private-invite" not in sent_today:
+                send_private_invite(); sent_today.add(f"{now.date()}-private-invite")
             if now.hour == 8 and now.minute == 15 and f"{now.date()}-daily-report" not in sent_today:
                 if now.weekday() not in [5, 6]: send_daily_report()
                 sent_today.add(f"{now.date()}-daily-report")
@@ -528,6 +561,10 @@ def webhook():
         else:
             members[username]["count"] += 1; cnt = members[username]["count"]; msg_count += 1; save_state()
             if cnt in [7, 30, 100]: send_msg(chat_id, f"مبروك @{username} 👑\nصرت {get_rank(cnt)}", reply_to=msg_id)
+        # === رسالة الخاص - اذا سأل عن دخول / ستوب / هدف - على طول ===
+        if any(x in low for x in ["كيف ادخل", "وين ادخل", "متى ادخل", "وين الدخول", "نقطة الدخول", "نقطه الدخول", "وين الستوب", "وين ستوب", "وين احط الستوب", "ستوب", "وين الهدف", "كم الهدف", "وين اخرج", "وين الخروج", "شرح", "اشرح", "اشرحلي", "ما فهمت", "خاص", "دورة", "دوره", "اشترك", "علمني", "تعلمني", "كيف اعرف التأكيد", "كيف اعرف التاكيد", "تاكيد", "تأكيد", "tp", "sl"]):
+            send_private_reply(chat_id, username, msg_id)
+            return "ok", 200
         if low in ["تقرير", "التقرير", "التقرير الاسبوعي", "تقرير الاسبوعي", "تقرير اخبار", "تقرير الاسبوع"]:
             send_weekly_report_to(chat_id); return "ok", 200
         if low in ["تقرير يومي", "التقرير اليومي", "تقرير اليوم"]:
