@@ -30,12 +30,15 @@ last_seen = {}
 missed_sent = set()
 last_gold_price = {"price": 4339.40}
 WEEKLY_PHOTO = "AgACAgQAAx0CfOkw8gACCsVrHu7MrW2wJ07o9oGq3zFEeoFzsgACeBFrG-t_-FBJKz6vYjWqLwEAAwIAA3kAAz0E"
-DAILY_PHOTO = "حط_هنا_File_ID_صورة_اليومي"
+# اليومي: خليته نفس الاسبوعي مؤقتا عشان الصورة تطلع، لين ترسل صورة اليومي وتاخذ File ID حقها وتحطه هنا
+DAILY_PHOTO = WEEKLY_PHOTO
 CHANNEL_LINK = "https://t.me/+mNLq4Ugf-IQ2MjNk"
 PRIVATE_LINK = "https://t.me/Lovers6777"
 UPSTASH_URL = os.environ.get("UPSTASH_REDIS_REST_URL", "").rstrip("/")
 UPSTASH_TOKEN = os.environ.get("UPSTASH_REDIS_REST_TOKEN", "")
 MAKKAH_TZ = timezone(timedelta(hours=3))
+ET_TZ = timezone(timedelta(hours=-5))
+UTC_TZ = timezone.utc
 def save_state():
     if not UPSTASH_URL or not UPSTASH_TOKEN: return
     try:
@@ -121,6 +124,60 @@ def translate_news(title, country=""):
     elif "pmi" in t: base = "مؤشر مديري المشتريات"
     if country: return f"{country} - {base}{suffix}"
     return f"{base}{suffix}"
+def parse_to_makkah(e):
+    # يرجع وقت مكة، يفهم كل صيغ ForexFactory
+    try:
+        # 1 - datetimeUtc مثل 2026-12-15T13:30:00Z -> UTC -> مكة +3
+        v = e.get("datetimeUtc") or e.get("datetime_utc") or e.get("dateTimeUtc")
+        if v:
+            dt = datetime.fromisoformat(str(v).replace("Z", "+00:00"))
+            if dt.tzinfo is None: dt = dt.replace(tzinfo=UTC_TZ)
+            return dt.astimezone(MAKKAH_TZ).replace(tzinfo=None)
+        # 2 - dateUtc + timeUtc مثل 2026-12-15 + 13:30 -> UTC -> مكة +3
+        du = e.get("dateUtc") or e.get("date_utc")
+        tu = e.get("timeUtc") or e.get("time_utc")
+        if du and tu:
+            tu_s = str(tu).strip()
+            # timeUtc ممكن يكون 13:30 او 1:30pm
+            try:
+                t_obj = datetime.strptime(tu_s, "%H:%M").time()
+            except:
+                try: t_obj = datetime.strptime(tu_s, "%I:%M%p").time()
+                except: t_obj = datetime.strptime(tu_s, "%I:%M %p").time()
+            d_obj = datetime.strptime(str(du).strip(), "%Y-%m-%d").date()
+            dt = datetime.combine(d_obj, t_obj).replace(tzinfo=UTC_TZ)
+            return dt.astimezone(MAKKAH_TZ).replace(tzinfo=None)
+        # 3 - datetimeNewYork مثل 2026-12-15T08:30:00 -> نيويورك EST -5 -> مكة +8
+        v = e.get("datetimeNewYork") or e.get("datetime_new_york") or e.get("datetimeNY")
+        if v:
+            dt = datetime.fromisoformat(str(v).replace("Z", "+00:00"))
+            if dt.tzinfo is None: dt = dt.replace(tzinfo=ET_TZ)
+            return dt.astimezone(MAKKAH_TZ).replace(tzinfo=None)
+        # 4 - datetime / date بصيغة ISO
+        v = e.get("datetime") or e.get("dateTime")
+        if v and "T" in str(v):
+            dt = datetime.fromisoformat(str(v).replace("Z", "+00:00"))
+            # اذا فيه توقيت، نستخدمه، اذا ما فيه، نفترض انه UTC
+            if dt.tzinfo is None: dt = dt.replace(tzinfo=UTC_TZ)
+            return dt.astimezone(MAKKAH_TZ).replace(tzinfo=None)
+        # 5 - date + time منفصلين، صيغة ForexFactory القديمة: date=12-15-2026 time=8:30am -> نيويورك EST -5 -> مكة
+        d_raw = e.get("date")
+        t_raw = e.get("time")
+        if d_raw and t_raw:
+            t_obj = parse_event_time(str(t_raw))
+            if t_obj is None: return None
+            d_str = str(d_raw).strip()
+            try: d_obj = datetime.strptime(d_str, "%m-%d-%Y").date()
+            except: d_obj = datetime.strptime(d_str, "%Y-%m-%d").date()
+            dt = datetime.combine(d_obj, t_obj.time()).replace(tzinfo=ET_TZ)
+            return dt.astimezone(MAKKAH_TZ).replace(tzinfo=None)
+        # 6 - unixTime بالثواني
+        if e.get("unixTime"):
+            dt = datetime.fromtimestamp(float(e.get("unixTime")), tz=UTC_TZ)
+            return dt.astimezone(MAKKAH_TZ).replace(tzinfo=None)
+    except:
+        return None
+    return None
 # ===== دالة وحدة - USD بس + قرارات البنوك المركزية =====
 _ff_cache = {"time": None, "raw": []}
 def get_all_news():
@@ -134,20 +191,21 @@ def get_all_news():
                 r = requests.get(url, timeout=10, headers={"User-Agent": "Mozilla/5.0"})
                 if r.status_code == 200 and isinstance(r.json(), list): raw_all.extend(r.json())
             except: pass
+        # اذا JSON فاضي، جرب XML
         if not raw_all:
             for url in ["https://nfs.faireconomy.media/ff_calendar_thisweek.xml", "https://nfs.faireconomy.media/ff_calendar_nextweek.xml"]:
                 try:
                     r = requests.get(url, timeout=10, headers={"User-Agent": "Mozilla/5.0"})
                     if r.status_code != 200: continue
                     root = ET.fromstring(r.content)
-                    for e in root.findall("event"):
+                    for ev in root.findall("event"):
                         try:
-                            t_us = parse_event_time(e.findtext("time"))
+                            t_us = parse_event_time(ev.findtext("time"))
                             if t_us is None: continue
-                            d = datetime.strptime(e.findtext("date"), "%m-%d-%Y").date()
-                            dt_et = datetime.combine(d, t_us.time()).replace(tzinfo=timezone(timedelta(hours=-5)))
+                            d = datetime.strptime(ev.findtext("date"), "%m-%d-%Y").date()
+                            dt_et = datetime.combine(d, t_us.time()).replace(tzinfo=ET_TZ)
                             dt_makkah = dt_et.astimezone(MAKKAH_TZ).replace(tzinfo=None)
-                            raw_all.append({"country": e.findtext("country"), "impact": e.findtext("impact"), "title": e.findtext("title"), "_dt_makkah": dt_makkah})
+                            raw_all.append({"country": ev.findtext("country"), "impact": ev.findtext("impact"), "title": ev.findtext("title"), "_dt_makkah": dt_makkah})
                         except: continue
                 except: pass
         if raw_all: _ff_cache = {"time": datetime.utcnow(), "raw": raw_all}
@@ -157,24 +215,18 @@ def get_all_news():
     seen = set()
     for e in raw_all:
         try:
-            country = (e.get("country") or "").strip()
-            # قوي + وسط بس
+            country = (e.get("currency") or e.get("country") or "").strip()
             if e.get("impact") not in ["High","Medium"]: continue
             orig = (e.get("title") or "").strip()
             orig_low = orig.lower()
-            # USD بس هو المهم للذهب، + قرارات البنوك المركزية فقط
             if country != "USD":
-                # نسمح بس لقرار فائدة او مؤتمر بنك مركزي من GBP / EUR / JPY
                 if country not in ["GBP","EUR","JPY"]: continue
                 if not any(k in orig_low for k in ["bank rate","refinancing rate","policy rate","press conference","monetary policy","interest rate decision","official bank rate"]): continue
             if "_dt_makkah" in e:
                 dt_makkah = e["_dt_makkah"]
             else:
-                raw_date = e.get("date") or e.get("datetime") or ""
-                if not raw_date: continue
-                dt_raw = datetime.fromisoformat(str(raw_date).replace("Z", "+00:00"))
-                if dt_raw.tzinfo is None: dt_raw = dt_raw.replace(tzinfo=timezone.utc)
-                dt_makkah = dt_raw.astimezone(MAKKAH_TZ).replace(tzinfo=None)
+                dt_makkah = parse_to_makkah(e)
+                if dt_makkah is None: continue
             d_makkah = dt_makkah.date()
             norm_title = " ".join(orig.lower().split())
             key = (country, norm_title, str(dt_makkah))
