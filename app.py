@@ -36,16 +36,14 @@ PRIVATE_LINK = "https://t.me/Lovers6777"
 UPSTASH_URL = os.environ.get("UPSTASH_REDIS_REST_URL", "").rstrip("/")
 UPSTASH_TOKEN = os.environ.get("UPSTASH_REDIS_REST_TOKEN", "")
 def save_state():
-    if not UPSTASH_URL or not UPSTASH_TOKEN:
-        return
+    if not UPSTASH_URL or not UPSTASH_TOKEN: return
     try:
         data = {"members": members,"gold_pred": gold_pred,"gold_pred_active": gold_pred_active,"weekly_points": weekly_points,"last_seen": {k: v.isoformat() for k, v in last_seen.items()},"missed_sent": list(missed_sent),"msg_count": msg_count,}
         requests.post(f"{UPSTASH_URL}/set/mohby_state", headers={"Authorization": f"Bearer {UPSTASH_TOKEN}"}, json={"value": json.dumps(data, ensure_ascii=False)}, timeout=10)
     except: pass
 def load_state():
     global msg_count
-    if not UPSTASH_URL or not UPSTASH_TOKEN:
-        return
+    if not UPSTASH_URL or not UPSTASH_TOKEN: return
     try:
         r = requests.get(f"{UPSTASH_URL}/get/mohby_state", headers={"Authorization": f"Bearer {UPSTASH_TOKEN}"}, timeout=10)
         val = r.json().get("result")
@@ -73,154 +71,166 @@ def get_makkah_offset(d):
     if is_us_summer(d): return 7
     else: return 8
 def to_makkah(d, t_us):
-    offset = get_makkah_offset(d)
-    return datetime.combine(d, t_us.time()) + timedelta(hours=offset)
+    return datetime.combine(d, t_us.time()) + timedelta(hours=get_makkah_offset(d))
 def parse_event_time(raw):
     raw = (raw or "").strip()
     if not raw or "All" in raw or "Tentative" in raw or ":" not in raw: return None
     try: return datetime.strptime(raw, "%I:%M%p")
     except: return None
-def translate_news(title):
+def translate_news(title, country=""):
     t = (title or "").lower()
-    if "unemployment rate" in t: return "معدل البطالة"
-    if "average earnings" in t: return "متوسط الأجور"
-    if "core ppi" in t: return "اسعار المنتجين الاساسي"
-    if "ppi" in t: return "اسعار المنتجين"
-    if "core cpi" in t: return "التضخم الاساسي"
-    if "cpi" in t: return "التضخم"
-    if "non-farm" in t or "nonfarm" in t: return "الوظائف - NFP"
-    if "federal funds" in t: return "الفيدرالي - قرار الفائدة"
-    if "official bank rate" in t: return "قرار الفائدة البريطاني"
-    if "unemployment claims" in t: return "طلبات البطالة"
-    if "retail sales" in t: return "مبيعات التجزئة"
-    if "gdp" in t: return "الناتج المحلي"
-    if "ism manufacturing" in t: return "مؤشر مديري المشتريات الصناعي"
-    if "ism services" in t: return "مؤشر مديري المشتريات الخدمي"
-    if "french flash manufacturing" in t: return "مؤشر مديري المشتريات الفرنسي - الصناعي"
-    if "french flash services" in t: return "مؤشر مديري المشتريات الفرنسي - الخدمي"
-    if "german flash manufacturing" in t: return "مؤشر مديري المشتريات الالماني - الصناعي"
-    if "german flash services" in t: return "مؤشر مديري المشتريات الالماني - الخدمي"
-    if "flash manufacturing" in t: return "مؤشر مديري المشتريات - الصناعي"
-    if "flash services" in t: return "مؤشر مديري المشتريات - الخدمي"
-    if "eu economic summit" in t: return "قمة الاتحاد الاوروبي الاقتصادية"
-    if "monetary policy summary" in t: return "ملخص السياسة النقدية"
-    if "existing home sales" in t: return "مبيعات المنازل القائمة"
-    if "new home sales" in t: return "مبيعات المنازل الجديدة"
-    if "building permits" in t: return "تصاريح البناء"
-    if "housing starts" in t: return "بدء بناء المنازل"
-    if "consumer confidence" in t: return "ثقة المستهلك"
-    if "durable goods" in t: return "طلبات السلع المعمرة"
-    if "trade balance" in t: return "الميزان التجاري"
-    if "current account" in t: return "الحساب الجاري"
-    if "industrial production" in t: return "الانتاج الصناعي"
-    if "manufacturing production" in t: return "الانتاج الصناعي"
-    if "services pmi" in t: return "مؤشر مديري المشتريات الخدمي"
-    if "manufacturing pmi" in t: return "مؤشر مديري المشتريات الصناعي"
-    if "composite pmi" in t: return "مؤشر مديري المشتريات المركب"
-    if "jobless claims" in t: return "طلبات البطالة"
-    if "crude oil inventories" in t: return "مخزون النفط الخام"
-    if "natural gas storage" in t: return "مخزون الغاز الطبيعي"
-    if "fomc" in t: return "اجتماع الفيدرالي"
-    if "pmi" in t: return "مؤشر مديري المشتريات"
-    return title
-# === مصدر الاخبار الجديد - JSON + كاش ساعة ===
+    suffix = ""
+    if "m/m" in t or "mom" in t: suffix = " - شهري"
+    elif "y/y" in t or "yoy" in t: suffix = " - سنوي"
+    elif "q/q" in t: suffix = " - ربع سنوي"
+    base = title
+    if "employment change" in t: base = "تغير التوظيف"
+    elif "unemployment rate" in t: base = "معدل البطالة"
+    elif "average earnings" in t: base = "متوسط الأجور"
+    elif "core ppi" in t: base = "اسعار المنتجين الاساسي"
+    elif "ppi" in t: base = "اسعار المنتجين"
+    elif "core cpi" in t: base = "التضخم الاساسي"
+    elif "cpi" in t: base = "التضخم"
+    elif "non-farm" in t or "nonfarm" in t: base = "الوظائف - NFP"
+    elif "federal funds" in t: base = "الفيدرالي - قرار الفائدة"
+    elif "official bank rate" in t: base = "قرار الفائدة البريطاني"
+    elif "unemployment claims" in t: base = "طلبات البطالة"
+    elif "retail sales" in t: base = "مبيعات التجزئة"
+    elif "gdp" in t: base = "الناتج المحلي"
+    elif "ism manufacturing" in t: base = "مؤشر مديري المشتريات الصناعي"
+    elif "ism services" in t: base = "مؤشر مديري المشتريات الخدمي"
+    elif "french flash manufacturing" in t: base = "مؤشر مديري المشتريات الفرنسي - الصناعي"
+    elif "french flash services" in t: base = "مؤشر مديري المشتريات الفرنسي - الخدمي"
+    elif "german flash manufacturing" in t: base = "مؤشر مديري المشتريات الالماني - الصناعي"
+    elif "german flash services" in t: base = "مؤشر مديري المشتريات الالماني - الخدمي"
+    elif "flash manufacturing" in t: base = "مؤشر مديري المشتريات - الصناعي"
+    elif "flash services" in t: base = "مؤشر مديري المشتريات - الخدمي"
+    elif "main refinancing rate" in t: base = "سعر إعادة التمويل - الأوروبي"
+    elif "ecb press conference" in t: base = "مؤتمر البنك الأوروبي"
+    elif "ecb monetary policy statement" in t: base = "بيان السياسة النقدية - الأوروبي"
+    elif "monetary policy statement" in t: base = "بيان السياسة النقدية"
+    elif "boj policy rate" in t: base = "قرار الفائدة الياباني"
+    elif "boj press conference" in t: base = "مؤتمر بنك اليابان"
+    elif "boc gov macklem speaks" in t or "macklem speaks" in t: base = "حديث محافظ بنك كندا"
+    elif "philly fed manufacturing" in t: base = "مؤشر فيلادلفيا الصناعي"
+    elif "revised uom consumer sentiment" in t: base = "ثقة المستهلك - ميشيغان"
+    elif "revised uom inflation expectations" in t: base = "توقعات التضخم - ميشيغان"
+    elif "uom consumer sentiment" in t: base = "ثقة المستهلك"
+    elif "existing home sales" in t: base = "مبيعات المنازل القائمة"
+    elif "new home sales" in t: base = "مبيعات المنازل الجديدة"
+    elif "building permits" in t: base = "تصاريح البناء"
+    elif "housing starts" in t: base = "بدء بناء المنازل"
+    elif "consumer confidence" in t: base = "ثقة المستهلك"
+    elif "durable goods" in t: base = "طلبات السلع المعمرة"
+    elif "trade balance" in t: base = "الميزان التجاري"
+    elif "current account" in t: base = "الحساب الجاري"
+    elif "industrial production" in t: base = "الانتاج الصناعي"
+    elif "services pmi" in t: base = "مؤشر مديري المشتريات الخدمي"
+    elif "manufacturing pmi" in t: base = "مؤشر مديري المشتريات الصناعي"
+    elif "composite pmi" in t: base = "مؤشر مديري المشتريات المركب"
+    elif "jobless claims" in t: base = "طلبات البطالة"
+    elif "crude oil inventories" in t: base = "مخزون النفط الخام"
+    elif "fomc" in t: base = "اجتماع الفيدرالي"
+    elif "pmi" in t: base = "مؤشر مديري المشتريات"
+    if country: return f"{country} - {base}{suffix}"
+    return f"{base}{suffix}"
+# ===== دالة وحدة للاخبار - الاسبوعي واليومي =====
 _ff_cache = {"time": None, "raw": []}
-def fetch_ff_raw():
+def get_all_news():
     global _ff_cache
     if _ff_cache["time"] and (datetime.utcnow() - _ff_cache["time"]).total_seconds() < 3600 and _ff_cache["raw"]:
-        return _ff_cache["raw"]
-    raw_all = []
-    for url in ["https://nfs.faireconomy.media/ff_calendar_thisweek.json", "https://nfs.faireconomy.media/ff_calendar_nextweek.json"]:
-        try:
-            r = requests.get(url, timeout=10, headers={"User-Agent": "Mozilla/5.0"})
-            if r.status_code != 200: continue
-            data = r.json()
-            if isinstance(data, list): raw_all.extend(data)
-        except: pass
-    # اذا فشل JSON، نجرب XML كبديل
-    if not raw_all:
-        for url in ["https://nfs.faireconomy.media/ff_calendar_thisweek.xml", "https://nfs.faireconomy.media/ff_calendar_nextweek.xml"]:
+        raw_all = _ff_cache["raw"]
+    else:
+        raw_all = []
+        for url in ["https://nfs.faireconomy.media/ff_calendar_thisweek.json", "https://nfs.faireconomy.media/ff_calendar_nextweek.json"]:
             try:
                 r = requests.get(url, timeout=10, headers={"User-Agent": "Mozilla/5.0"})
-                if r.status_code != 200: continue
-                root = ET.fromstring(r.content)
-                for e in root.findall("event"):
-                    try:
-                        t_us = parse_event_time(e.findtext("time"))
-                        if t_us is None: continue
-                        d = datetime.strptime(e.findtext("date"), "%m-%d-%Y").date()
-                        dt_us = datetime.combine(d, t_us.time())
-                        raw_all.append({"country": e.findtext("country"), "impact": e.findtext("impact"), "title": e.findtext("title"), "_dt_us": dt_us})
-                    except: continue
+                if r.status_code == 200 and isinstance(r.json(), list): raw_all.extend(r.json())
             except: pass
-    if raw_all:
-        _ff_cache = {"time": datetime.utcnow(), "raw": raw_all}
-    return raw_all
-def _normalize_ff(raw_all):
+        if not raw_all:
+            for url in ["https://nfs.faireconomy.media/ff_calendar_thisweek.xml", "https://nfs.faireconomy.media/ff_calendar_nextweek.xml"]:
+                try:
+                    r = requests.get(url, timeout=10, headers={"User-Agent": "Mozilla/5.0"})
+                    if r.status_code != 200: continue
+                    root = ET.fromstring(r.content)
+                    for e in root.findall("event"):
+                        try:
+                            t_us = parse_event_time(e.findtext("time"))
+                            if t_us is None: continue
+                            d = datetime.strptime(e.findtext("date"), "%m-%d-%Y").date()
+                            raw_all.append({"country": e.findtext("country"), "impact": e.findtext("impact"), "title": e.findtext("title"), "_dt_us": datetime.combine(d, t_us.time())})
+                        except: continue
+                except: pass
+        if raw_all: _ff_cache = {"time": datetime.utcnow(), "raw": raw_all}
     days_ar = {"Monday":"الاثنين","Tuesday":"الثلاثاء","Wednesday":"الاربعاء","Thursday":"الخميس","Friday":"الجمعة","Saturday":"السبت","Sunday":"الاحد"}
     months_ar = {1:"يناير",2:"فبراير",3:"مارس",4:"ابريل",5:"مايو",6:"يونيو",7:"يوليو",8:"اغسطس",9:"سبتمبر",10:"اكتوبر",11:"نوفمبر",12:"ديسمبر"}
     out = []
     seen = set()
     for e in raw_all:
         try:
-            country = e.get("country")
+            country = e.get("country") or ""
             if country not in ["USD","GBP","EUR","JPY","CAD","AUD","CHF"]: continue
             if e.get("impact") not in ["High","Medium"]: continue
+            orig_title = e.get("title", "")
             if "_dt_us" in e:
-                dt_us = e["_dt_us"]
+                dt_makkah = to_makkah(e["_dt_us"].date(), e["_dt_us"])
             else:
                 raw_date = e.get("date") or e.get("datetime") or ""
                 if not raw_date: continue
-                dt_us = datetime.fromisoformat(str(raw_date).replace("Z", "+00:00"))
-                dt_us = dt_us.replace(tzinfo=None)
-                # JSON يجي بتوقيت امريكا -5، نحوله لمكة +3 = +8
-                dt_us = dt_us + timedelta(hours=8)
-                # صار dt_us هو وقت مكة، نكمل
-                dt_makkah = dt_us
-                d_makkah = dt_makkah.date()
-                day = days_ar.get(d_makkah.strftime("%A"), d_makkah.strftime("%A"))
-                date_str = f"{day} {d_makkah.day} {months_ar[d_makkah.month]}"
-                h = dt_makkah.hour
-                period = "صباحا" if h < 12 else "عصرا" if h < 15 else "مساء"
-                time_str = dt_makkah.strftime("%I:%M") + f" {period}"
-                title = translate_news(e.get("title", ""))
-                stars = "⭐⭐⭐" if e.get("impact") == "High" else "⭐⭐"
-                key = (str(d_makkah), title, time_str)
-                if key in seen: continue
-                seen.add(key)
-                out.append((date_str, title, time_str, stars, dt_makkah))
-                continue
-            dt_makkah = to_makkah(dt_us.date(), dt_us)
+                dt_us = datetime.fromisoformat(str(raw_date).replace("Z", "+00:00")).replace(tzinfo=None)
+                dt_makkah = dt_us + timedelta(hours=8)
+            # كل خبر بيومه على توقيت مكة
             d_makkah = dt_makkah.date()
+            # ازالة التكرار الحقيقي: نفس الدولة + نفس الخبر الاصلي + نفس وقت مكة
+            key = (country, orig_title, str(dt_makkah))
+            if key in seen: continue
+            seen.add(key)
             day = days_ar.get(d_makkah.strftime("%A"), d_makkah.strftime("%A"))
             date_str = f"{day} {d_makkah.day} {months_ar[d_makkah.month]}"
             h = dt_makkah.hour
             period = "صباحا" if h < 12 else "عصرا" if h < 15 else "مساء"
             time_str = dt_makkah.strftime("%I:%M") + f" {period}"
-            title = translate_news(e.get("title", ""))
+            title = translate_news(orig_title, country)
             stars = "⭐⭐⭐" if e.get("impact") == "High" else "⭐⭐"
-            key = (str(d_makkah), title, time_str)
-            if key in seen: continue
-            seen.add(key)
-            out.append((date_str, title, time_str, stars, dt_makkah))
+            out.append({"date_str": date_str, "title": title, "time_str": time_str, "stars": stars, "dt": dt_makkah, "country": country})
         except: continue
-    out.sort(key=lambda x: x[4])
+    out.sort(key=lambda x: x["dt"])
     return out
 def get_weekly_news():
-    raw = fetch_ff_raw()
-    norm = _normalize_ff(raw)
-    out = [(a,b,c,d) for a,b,c,d,e in norm[:30]]
-    return out
+    all_n = get_all_news()
+    return [(x["date_str"], x["title"], x["time_str"], x["stars"]) for x in all_n[:35]]
 def get_today_news():
-    raw = fetch_ff_raw()
-    norm = _normalize_ff(raw)
     now = datetime.utcnow() + timedelta(hours=3)
     out = []
-    for date_str, title, time_str, stars, dt_makkah in norm:
-        if stars != "⭐⭐⭐": continue
-        if dt_makkah.date() != now.date(): continue
-        out.append((dt_makkah, title))
+    for x in get_all_news():
+        if x["stars"] != "⭐⭐⭐": continue
+        if x["dt"].date() != now.date(): continue
+        out.append((x["dt"], x["title"]))
     return out
+def build_news_text(items):
+    strong = [x for x in items if x["stars"] == "⭐⭐⭐"]
+    medium = [x for x in items if x["stars"] == "⭐⭐"]
+    def build(lst, by_day=False):
+        if not lst: return "ما فيه اخبار\n"
+        if by_day:
+            grouped = {}
+            for x in lst: grouped.setdefault(x["date_str"], []).append(x)
+            lines = []
+            for ds, arr in grouped.items():
+                lines.append(f"📅 {ds}")
+                for x in arr:
+                    lines.append(f"{x['stars']} | {x['time_str']}")
+                    lines.append(f"{x['title']}")
+                    lines.append("")
+            return "\n".join(lines)
+        else:
+            lines = []
+            for x in lst:
+                lines.append(f"{x['stars']} | {x['time_str']}")
+                lines.append(f"{x['title']}")
+                lines.append("")
+            return "\n".join(lines)
+    return strong, medium, build
 def check_news_alert():
     news = get_today_news()
     now = datetime.utcnow() + timedelta(hours=3)
@@ -233,76 +243,40 @@ def check_news_alert():
             send_to_all(f"خلص الخبر يا عائلتي الحلوة 👑❤️\n\n{title} خلص\n\nشفتوا؟ انا قلت لكم انتظروا، عشان احبكم\nالحين السوق بيهدى، تعالوا نحلل مع بعض بهدوء\n\nانا معكم، لا تخافون، عائلتكم معكم\nلا تستعجلون، محبي معكم دايم ❤️👑")
             sent_today.add(f"news-after-{dt}-{title}")
 def send_weekly_report_to(chat_id):
-    news = get_weekly_news()
-    try:
-        url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendPhoto"
-        requests.post(url, json={"chat_id": chat_id, "photo": WEEKLY_PHOTO, "caption": "التقرير الأسبوعي الملكي"}, timeout=15)
+    all_n = get_all_news()
+    try: requests.post(f"https://api.telegram.org/bot{BOT_TOKEN}/sendPhoto", json={"chat_id": chat_id, "photo": WEEKLY_PHOTO, "caption": "التقرير الأسبوعي الملكي"}, timeout=15)
     except: pass
     time.sleep(1)
-    if not news:
+    if not all_n:
         txt = "عائلة محبي - التقرير الأسبوعي الملكي\n\nبتوقيت مكة المكرمة\n----------------\n\nهالاسبوع ما توجد اخبار قوية ولا وسط يا عائلة\n\nالسوق هادي هالاسبوع، حلل وتوكل على ربنا\nلا تستعجل، ولا تتهور، محبي معكم\n\nانت بعائلة محبي، انت بامان\n@Lovers6777\n" + CHANNEL_LINK
-        try:
-            requests.post(f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage", json={"chat_id": chat_id, "text": txt}, timeout=10)
+        try: requests.post(f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage", json={"chat_id": chat_id, "text": txt}, timeout=10)
         except: pass
         return
-    strong = [x for x in news if x[3] == "⭐⭐⭐"]
-    medium = [x for x in news if x[3] == "⭐⭐"]
-    def build_grouped(items):
-        grouped = {}
-        for date_str, title, time_str, stars in items:
-            if date_str not in grouped: grouped[date_str] = []
-            grouped[date_str].append((title, time_str, stars))
-        lines = []
-        for date_str, lst in grouped.items():
-            lines.append(f"📅 {date_str}")
-            for title, time_str, stars in lst:
-                lines.append(f"{stars} | {time_str}")
-                lines.append(f"{title}")
-                lines.append("")
-        return "\n".join(lines)
-    strong_txt = build_grouped(strong) if strong else "ما فيه اخبار قوية هالاسبوع\n"
-    medium_txt = build_grouped(medium) if medium else "ما فيه اخبار وسط هالاسبوع\n"
-    txt = "عائلة محبي - التقرير الأسبوعي الملكي\nأهم أخبار الفوركس لهذا الأسبوع\nبتوقيت مكة المكرمة\n----------------\n" + "🔴 اخبار قوية - لا تدخل وقتها\n" + strong_txt + "\n----------------\n" + "🟡 اخبار وسط - انتبه لها، حركة خفيفة\n" + medium_txt + "\n----------------\nلا تدخل وقت الخبر القوي\nانتظر السوق يهدى، بعدين حلل وادخل نظيف\nالوسط يأثر بس خفيف، تداول بحذر\nانت بعائلة محبي، انت بأمان\nعائلتك معك، محبي معك\n@Lovers6777\n" + CHANNEL_LINK
-    try:
-        requests.post(f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage", json={"chat_id": chat_id, "text": txt}, timeout=10)
+    strong, medium, build = build_news_text(all_n)
+    strong_txt = build(strong, by_day=True) if strong else "ما فيه اخبار قوية هالاسبوع\n"
+    medium_txt = build(medium, by_day=True) if medium else "ما فيه اخبار وسط هالاسبوع\n"
+    txt = "عائلة محبي - التقرير الأسبوعي الملكي\nأهم أخبار الفوركس لهذا الأسبوع\nبتوقيت مكة المكرمة\n----------------\n🔴 اخبار قوية - لا تدخل وقتها\n" + strong_txt + "\n----------------\n🟡 اخبار وسط - انتبه لها، حركة خفيفة\n" + medium_txt + "\n----------------\nلا تدخل وقت الخبر القوي\nانتظر السوق يهدى، بعدين حلل وادخل نظيف\nالوسط يأثر بس خفيف، تداول بحذر\nانت بعائلة محبي، انت بأمان\nعائلتك معك، محبي معك\n@Lovers6777\n" + CHANNEL_LINK
+    try: requests.post(f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage", json={"chat_id": chat_id, "text": txt}, timeout=10)
     except: pass
 def send_weekly_report():
     for cid in CHAT_IDS: send_weekly_report_to(cid); time.sleep(1)
 def send_daily_report_to(chat_id):
     try:
-        raw = fetch_ff_raw()
-        norm = _normalize_ff(raw)
         now = datetime.utcnow() + timedelta(hours=3)
         days_ar = {"Monday":"الاثنين","Tuesday":"الثلاثاء","Wednesday":"الاربعاء","Thursday":"الخميس","Friday":"الجمعة","Saturday":"السبت","Sunday":"الاحد"}
         months_ar = {1:"يناير",2:"فبراير",3:"مارس",4:"ابريل",5:"مايو",6:"يونيو",7:"يوليو",8:"اغسطس",9:"سبتمبر",10:"اكتوبر",11:"نوفمبر",12:"ديسمبر"}
         day = days_ar.get(now.strftime("%A"), now.strftime("%A"))
         date_str = f"{day} {now.day} {months_ar[now.month]}"
-        today_list = []
-        for ds, title, time_str, stars, dt_makkah in norm:
-            if dt_makkah.date() != now.date(): continue
-            # اليومي بس USD GBP EUR
-            # نعرف العملة من العنوان؟ لا، نجيبها من raw، نعتمد على norm، ونفلتر بالعنوان: اذا كان خبر يخص الذهب، نجيبه
-            # نبسط: اليومي يجيب كل اخبار اليوم من norm، لان norm اصلا مفلتر على العملات المهمة
-            today_list.append((dt_makkah, time_str, title, stars))
-        today_list.sort(key=lambda x: x[0])
-        today_list = today_list[:10]
-        try:
-            requests.post(f"https://api.telegram.org/bot{BOT_TOKEN}/sendPhoto", json={"chat_id": chat_id, "photo": DAILY_PHOTO, "caption": "التقرير اليومي"}, timeout=15)
+        all_n = get_all_news()
+        today_list = [x for x in all_n if x["dt"].date() == now.date()][:12]
+        try: requests.post(f"https://api.telegram.org/bot{BOT_TOKEN}/sendPhoto", json={"chat_id": chat_id, "photo": DAILY_PHOTO, "caption": "التقرير اليومي"}, timeout=15)
         except: pass
         time.sleep(1)
         if not today_list:
             txt = f"عائلة محبي - التقرير اليومي\n\n{date_str}\nبتوقيت مكة\n----------------\n\nاليوم ما توجد اخبار قوية ولا وسط يا عائلة\n\nالسوق هادي اليوم، حلل وتوكل على ربنا\nلا تستعجل، ولا تتهور\nرزقك مكتوب، وربنا معك\n\nمحبي معكم، وعائلة محبي معكم\n\nانت بعائلة محبي، انت بامان\n@Lovers6777"
             requests.post(f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage", json={"chat_id": chat_id, "text": txt}, timeout=10)
             return
-        strong = [x for x in today_list if x[3] == "⭐⭐⭐"]
-        medium = [x for x in today_list if x[3] == "⭐⭐"]
-        def build(lst):
-            lines = []
-            for _, time_str, title, stars in lst:
-                lines.append(f"{stars} | {time_str}")
-                lines.append(f"{title}")
-                lines.append("")
-            return "\n".join(lines)
+        strong, medium, build = build_news_text(today_list)
         strong_txt = build(strong) if strong else "ما فيه اخبار قوية اليوم\n"
         medium_txt = build(medium) if medium else "ما فيه اخبار وسط اليوم\n"
         txt = f"عائلة محبي - التقرير اليومي\n\n{date_str}\nبتوقيت مكة\n----------------\n🔴 اخبار قوية - لا تدخل وقتها\n{strong_txt}\n----------------\n🟡 اخبار وسط - انتبه لها\n{medium_txt}\n----------------\nلا تدخل وقت الخبر القوي\nانتظر السوق يهدى، بعدين حلل وادخل نظيف\n\nانت بعائلة محبي، انت بامان\n@Lovers6777"
@@ -411,8 +385,7 @@ def check_gold_smart(force=False):
         if last_sent_price["price"] == 0:
             last_sent_price["price"] = price
             last_sent_trend["trend"] = "عرضي"
-            if force:
-                send_to_all(f"👑 تحليل محبي 👑\n\nالذهب الحين: {fmt_price(price)}\nالترند: عرضي ⚪\n\n🔴 مقاومة 2: {fmt_price(lv['r2'])}\n🔴 مقاومة 1: {fmt_price(lv['r1'])}\n\n🟢 دعم 1: {fmt_price(lv['s1'])}\n🟢 دعم 2: {fmt_price(lv['s2'])}\n\nراقبوا المستويات، لا تستعجلون ❤️\nمحبي معكم 👑")
+            if force: send_to_all(f"👑 تحليل محبي 👑\n\nالذهب الحين: {fmt_price(price)}\nالترند: عرضي ⚪\n\n🔴 مقاومة 2: {fmt_price(lv['r2'])}\n🔴 مقاومة 1: {fmt_price(lv['r1'])}\n\n🟢 دعم 1: {fmt_price(lv['s1'])}\n🟢 دعم 2: {fmt_price(lv['s2'])}\n\nراقبوا المستويات، لا تستعجلون ❤️\nمحبي معكم 👑")
             return
         diff = price - last_sent_price["price"]
         trend = get_trend_now(price)
@@ -422,10 +395,8 @@ def check_gold_smart(force=False):
             last_sent_price["price"] = price
             return
         if abs(diff) >= 10:
-            if diff > 0:
-                msg = f"👑 تحرك الذهب 🟢📈\n\nالذهب الحين: {fmt_price(price)}\nكان: {fmt_price(last_sent_price['price'])}\nصعد: {abs(diff):.1f} دولار\nالترند: صاعد 🟢📈\n\n🔴 مقاومة 2: {fmt_price(lv['r2'])}\n🔴 مقاومة 1: {fmt_price(lv['r1'])}\n\n🟢 دعم 1: {fmt_price(lv['s1'])}\n🟢 دعم 2: {fmt_price(lv['s2'])}\n\nراقبوا المقاومة، لا تستعجلون ❤️\nمحبي معكم 👑"
-            else:
-                msg = f"👑 تحرك الذهب 🔴📉\n\nالذهب الحين: {fmt_price(price)}\nكان: {fmt_price(last_sent_price['price'])}\nنزل: {abs(diff):.1f} دولار\nالترند: نازل 🔴📉\n\n🔴 مقاومة 2: {fmt_price(lv['r2'])}\n🔴 مقاومة 1: {fmt_price(lv['r1'])}\n\n🟢 دعم 1: {fmt_price(lv['s1'])}\n🟢 دعم 2: {fmt_price(lv['s2'])}\n\nراقبوا الدعم، لا تستعجلون ❤️\nمحبي معكم 👑"
+            if diff > 0: msg = f"👑 تحرك الذهب 🟢📈\n\nالذهب الحين: {fmt_price(price)}\nكان: {fmt_price(last_sent_price['price'])}\nصعد: {abs(diff):.1f} دولار\nالترند: صاعد 🟢📈\n\n🔴 مقاومة 2: {fmt_price(lv['r2'])}\n🔴 مقاومة 1: {fmt_price(lv['r1'])}\n\n🟢 دعم 1: {fmt_price(lv['s1'])}\n🟢 دعم 2: {fmt_price(lv['s2'])}\n\nراقبوا المقاومة، لا تستعجلون ❤️\nمحبي معكم 👑"
+            else: msg = f"👑 تحرك الذهب 🔴📉\n\nالذهب الحين: {fmt_price(price)}\nكان: {fmt_price(last_sent_price['price'])}\nنزل: {abs(diff):.1f} دولار\nالترند: نازل 🔴📉\n\n🔴 مقاومة 2: {fmt_price(lv['r2'])}\n🔴 مقاومة 1: {fmt_price(lv['r1'])}\n\n🟢 دعم 1: {fmt_price(lv['s1'])}\n🟢 دعم 2: {fmt_price(lv['s2'])}\n\nراقبوا الدعم، لا تستعجلون ❤️\nمحبي معكم 👑"
             send_to_all(msg); last_sent_price["price"] = price; last_sent_trend["trend"] = trend; return
         for level, name in [(lv['r1'], "المقاومة 1"), (lv['r2'], "المقاومة 2"), (lv['s1'], "الدعم 1"), (lv['s2'], "الدعم 2")]:
             if abs(price - level) <= 5:
@@ -458,10 +429,8 @@ def send_gold_prediction(chat_id):
     gold_pred_active[chat_id] = True
     save_state()
     now = datetime.utcnow() + timedelta(hours=3)
-    if now.weekday() == 6:
-        price_txt = f"الذهب الحين مغلق - اخر سعر كان {fmt_price(price)}"; extra = "\nالسوق مسكر اليوم، بنتوقع على اخر سعر 👑"
-    else:
-        price_txt = f"الذهب الحين {fmt_price(price)}"; extra = ""
+    if now.weekday() == 6: price_txt = f"الذهب الحين مغلق - اخر سعر كان {fmt_price(price)}"; extra = "\nالسوق مسكر اليوم، بنتوقع على اخر سعر 👑"
+    else: price_txt = f"الذهب الحين {fmt_price(price)}"; extra = ""
     txt = f"<b>@الكل</b>\n\nتوقع الافتتاح 👑🔥\n\n{price_txt}{extra}\n\nيا عائلة، تعالوا الكل يتوقع\nتتوقع افتتاح بكرا صاعد ولا نازل؟\n\nاكتب: صاعد او نازل\n\nيلا يا ابطال، ابي اشوف توقعكم كلكم ❤️👑"
     send_msg(chat_id, txt)
 def resolve_gold(chat_id, is_friday):
@@ -541,7 +510,6 @@ def plan_loop():
     while True:
         try:
             now = datetime.utcnow() + timedelta(hours=3)
-            key = f"{now.date()}-{now.hour}-{now.minute}"
             if now.hour == 6 and now.minute == 59 and f"{now.date()}-659" not in sent_today:
                 send_to_all("<b>@الكل</b>\n\nاصحوا يا عائلة 👑⏰\nدعاء الصباح بعد دقيقة، جهزوا نفسكم ❤️"); sent_today.add(f"{now.date()}-659")
             if now.hour == 7 and now.minute == 0 and f"{now.date()}-7" not in sent_today:
@@ -595,8 +563,7 @@ def plan_loop():
                 send_weekly_report(); sent_today.add(f"{now.date()}-weekly")
             if now.hour == 22 and now.minute == 59 and f"{now.date()}-gold-pred-alert" not in sent_today:
                 wd = now.weekday()
-                if wd in [6,0,1,2,3]:
-                    send_to_all("<b>@الكل</b>\n\nتجهزوا يا عائلة 👑🔥\n\nبعد دقيقة بس، مسابقة توقع الافتتاح\n\nاللي يتوقع صح، ياخذ نقطة ويصير بطل الاسبوع\n\nجهزوا نفسكم، الكل يشارك ❤️\n\nمحبي معكم 👑"); sent_today.add(f"{now.date()}-gold-pred-alert")
+                if wd in [6,0,1,2,3]: send_to_all("<b>@الكل</b>\n\nتجهزوا يا عائلة 👑🔥\n\nبعد دقيقة بس، مسابقة توقع الافتتاح\n\nاللي يتوقع صح، ياخذ نقطة ويصير بطل الاسبوع\n\nجهزوا نفسكم، الكل يشارك ❤️\n\nمحبي معكم 👑"); sent_today.add(f"{now.date()}-gold-pred-alert")
             if now.hour == 23 and now.minute == 0 and f"{now.date()}-gold-pred" not in sent_today:
                 wd = now.weekday()
                 if wd in [6,0,1,2,3]:
@@ -645,8 +612,7 @@ def webhook():
             members[username]["count"] += 1; cnt = members[username]["count"]; msg_count += 1; save_state()
             if cnt in [7, 30, 100]: send_msg(chat_id, f"مبروك @{username} 👑\nصرت {get_rank(cnt)}", reply_to=msg_id)
         if any(x in low for x in ["كيف ادخل", "وين ادخل", "متى ادخل", "وين الدخول", "نقطة الدخول", "نقطه الدخول", "وين الستوب", "وين ستوب", "وين احط الستوب", "ستوب", "وين الهدف", "كم الهدف", "وين اخرج", "وين الخروج", "شرح", "اشرح", "اشرحلي", "ما فهمت", "خاص", "دورة", "دوره", "اشترك", "علمني", "تعلمني", "كيف اعرف التأكيد", "كيف اعرف التاكيد", "تاكيد", "تأكيد", "tp", "sl"]):
-            send_private_reply(chat_id, username, msg_id)
-            return "ok", 200
+            send_private_reply(chat_id, username, msg_id); return "ok", 200
         if low in ["تقرير", "التقرير", "التقرير الاسبوعي", "تقرير الاسبوعي", "تقرير اخبار", "تقرير الاسبوع"]:
             send_weekly_report_to(chat_id); return "ok", 200
         if low in ["تقرير يومي", "التقرير اليومي", "تقرير اليوم"]:
