@@ -144,7 +144,6 @@ def translate_news(title):
     if "fomc" in t: return "اجتماع الفيدرالي"
     if "pmi" in t: return "مؤشر مديري المشتريات"
     return title
-# === الاسبوعي - معدل - يجيب من ملفين عشان ما يطلع فاضي ===
 def get_weekly_news():
     days_ar = {"Monday":"الاثنين","Tuesday":"الثلاثاء","Wednesday":"الاربعاء","Thursday":"الخميس","Friday":"الجمعة","Saturday":"السبت","Sunday":"الاحد"}
     months_ar = {1:"يناير",2:"فبراير",3:"مارس",4:"ابريل",5:"مايو",6:"يونيو",7:"يوليو",8:"اغسطس",9:"سبتمبر",10:"اكتوبر",11:"نوفمبر",12:"ديسمبر"}
@@ -180,11 +179,18 @@ def get_weekly_news():
     return out
 def send_weekly_report_to(chat_id):
     news = get_weekly_news()
-    try: send_photo(chat_id, WEEKLY_PHOTO, "👑 عائلة محبي - التقرير الأسبوعي الملكي 👑")
+    # 1 - الصورة خليتها، كابشن سطر واحد بس، بدون HTML عشان ما يتلخبط
+    try:
+        url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendPhoto"
+        requests.post(url, json={"chat_id": chat_id, "photo": WEEKLY_PHOTO, "caption": "التقرير الأسبوعي الملكي"}, timeout=15)
     except: pass
+    time.sleep(1)
+    # 2 - التقرير نص لحاله، بدون HTML وبدون خط طويل، عشان ما يركب فوق بعض
     if not news:
-        txt = f"👑 عائلة محبي - التقرير الأسبوعي الملكي 👑\n\n🕋 بتوقيت مكة المكرمة\n━━━━━━━━━━━━━━━\n\nهالاسبوع ما توجد اخبار قوية ولا وسط يا عائلة ❤️\n\nالسوق هادي هالاسبوع، حلل وتوكل على ربنا\nلا تستعجل، ولا تتهور، محبي معكم 👑\n\n❤️ انت بعائلة محبي، انت بامان\n👑 @Lovers6777\n🔗 {CHANNEL_LINK}"
-        send_msg(chat_id, txt)
+        txt = "عائلة محبي - التقرير الأسبوعي الملكي\n\nبتوقيت مكة المكرمة\n----------------\n\nهالاسبوع ما توجد اخبار قوية ولا وسط يا عائلة\n\nالسوق هادي هالاسبوع، حلل وتوكل على ربنا\nلا تستعجل، ولا تتهور، محبي معكم\n\nانت بعائلة محبي، انت بامان\n@Lovers6777\n" + CHANNEL_LINK
+        try:
+            requests.post(f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage", json={"chat_id": chat_id, "text": txt}, timeout=10)
+        except: pass
         return
     grouped = {}
     for date_str, title, time_str, stars in news:
@@ -198,8 +204,10 @@ def send_weekly_report_to(chat_id):
             lines.append(f"{title}")
             lines.append("")
     body = "\n".join(lines)
-    txt = f"👑 عائلة محبي - التقرير الأسبوعي الملكي 👑\nأهم أخبار الفوركس لهذا الأسبوع\n🕋 بتوقيت مكة المكرمة\n━━━━━━━━━━━━━━━\n{body}━━━━━━━━━━━━━━━\n⚠️ لا تدخل وقت الخبر\nانتظر السوق يهدى، بعدين حلل وادخل نظيف\n❤️ انت بعائلة محبي، انت بأمان\nعائلتك معك، محبي معك 🌸\n👑 @Lovers6777\n🔗 {CHANNEL_LINK}"
-    send_msg(chat_id, txt)
+    txt = "عائلة محبي - التقرير الأسبوعي الملكي\nأهم أخبار الفوركس لهذا الأسبوع\nبتوقيت مكة المكرمة\n----------------\n" + body + "----------------\nلا تدخل وقت الخبر\nانتظر السوق يهدى، بعدين حلل وادخل نظيف\nانت بعائلة محبي، انت بأمان\nعائلتك معك، محبي معك\n@Lovers6777\n" + CHANNEL_LINK
+    try:
+        requests.post(f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage", json={"chat_id": chat_id, "text": txt}, timeout=10)
+    except: pass
 def send_weekly_report():
     for cid in CHAT_IDS: send_weekly_report_to(cid); time.sleep(1)
 def send_daily_report_to(chat_id):
@@ -226,11 +234,13 @@ def send_daily_report_to(chat_id):
             stars = "⭐⭐⭐" if e.findtext("impact") == "High" else "⭐⭐"
             today_list.append((time_str, title, stars))
             if len(today_list) >= 10: break
-        try: send_photo(chat_id, DAILY_PHOTO, "👑 عائلة محبي - التقرير اليومي 👑")
+        try:
+            requests.post(f"https://api.telegram.org/bot{BOT_TOKEN}/sendPhoto", json={"chat_id": chat_id, "photo": DAILY_PHOTO, "caption": "التقرير اليومي"}, timeout=15)
         except: pass
+        time.sleep(1)
         if not today_list:
-            txt = f"👑 عائلة محبي - التقرير اليومي 👑\n\n📅 {date_str}\n🕋 بتوقيت مكة\n━━━━━━━━━━━━━━━\n\nاليوم ما توجد اخبار قوية ولا وسط يا عائلة ❤️\n\nالسوق هادي اليوم، حلل وتوكل على ربنا\nلا تستعجل، ولا تتهور\nرزقك مكتوب، وربنا معك\n\nمحبي معكم، وعائلة محبي معكم 👑\n\n❤️ انت بعائلة محبي، انت بامان\n👑 @Lovers6777"
-            send_msg(chat_id, txt)
+            txt = f"عائلة محبي - التقرير اليومي\n\n{date_str}\nبتوقيت مكة\n----------------\n\nاليوم ما توجد اخبار قوية ولا وسط يا عائلة\n\nالسوق هادي اليوم، حلل وتوكل على ربنا\nلا تستعجل، ولا تتهور\nرزقك مكتوب، وربنا معك\n\nمحبي معكم، وعائلة محبي معكم\n\nانت بعائلة محبي، انت بامان\n@Lovers6777"
+            requests.post(f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage", json={"chat_id": chat_id, "text": txt}, timeout=10)
             return
         lines = []
         for time_str, title, stars in today_list:
@@ -238,11 +248,11 @@ def send_daily_report_to(chat_id):
             lines.append(f"{title}")
             lines.append("")
         body = "\n".join(lines)
-        txt = f"👑 عائلة محبي - التقرير اليومي 👑\n\n📅 {date_str}\n🕋 بتوقيت مكة\n━━━━━━━━━━━━━━━\n\n{body}━━━━━━━━━━━━━━━\n\n⚠️ لا تدخل وقت الخبر\nانتظر السوق يهدى، بعدين حلل وادخل نظيف\n\n❤️ انت بعائلة محبي، انت بامان\n👑 @Lovers6777"
-        send_msg(chat_id, txt)
+        txt = f"عائلة محبي - التقرير اليومي\n\n{date_str}\nبتوقيت مكة\n----------------\n\n{body}----------------\n\nلا تدخل وقت الخبر\nانتظر السوق يهدى، بعدين حلل وادخل نظيف\n\nانت بعائلة محبي، انت بامان\n@Lovers6777"
+        requests.post(f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage", json={"chat_id": chat_id, "text": txt}, timeout=10)
     except Exception as e:
         print(f"daily error: {e}")
-        send_msg(chat_id, "👑 عائلة محبي - التقرير اليومي 👑\n\nاليوم ما توجد اخبار قوية ولا وسط يا عائلة ❤️\n\nالسوق هادي اليوم، حلل وتوكل على ربنا\nلا تستعجل، ولا تتهور\n\nمحبي معكم 👑")
+        send_msg(chat_id, "عائلة محبي - التقرير اليومي\n\nاليوم ما توجد اخبار قوية ولا وسط يا عائلة\n\nالسوق هادي اليوم، حلل وتوكل على ربنا\nلا تستعجل، ولا تتهور\n\nمحبي معكم")
 def send_daily_report():
     for cid in CHAT_IDS: send_daily_report_to(cid); time.sleep(1)
 DUA_NAMES_B = ["🤲 دعاء اليوم لـ {name} 👑\n\nاللهم ارزق {name} رزقاً حلالاً طيباً\nاللهم افتح له ابواب الرزق وبارك له في يومه\nاللهم صل وسلم على نبينا محمد ﷺ\n\nقولوا آمين لـ {name} ❤️","🤲 دعاء اليوم لـ {name} 👑\n\nاللهم يا رزاق يا كريم، ارزق {name} من حيث لا يحتسب\nاللهم اجعله من الرابحين دنيا وآخرة\nاللهم صل وسلم على نبينا محمد ﷺ\n\nقولوا آمين لـ {name} ❤️","🤲 دعاء اليوم لـ {name} 👑\n\nاللهم وفق {name} ويسر امره\nاللهم اجعل اليوم يوم ربح وبركة عليه\nاللهم صل وسلم على نبينا محمد ﷺ\n\nالكل يقول آمين لـ {name} ❤️",]
