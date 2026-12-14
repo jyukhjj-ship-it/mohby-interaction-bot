@@ -101,6 +101,7 @@ def check_news_alert():
         if -15 <= diff <= -5 and f"news-after-{dt}-{title}" not in sent_today:
             send_to_all(f"خلص الخبر يا عائلتي الحلوة 👑❤️\n\n{title} خلص\n\nشفتوا؟ انا قلت لكم انتظروا، عشان احبكم\nالحين السوق بيهدى، تعالوا نحلل مع بعض بهدوء\n\nانا معكم، لا تخافون، عائلتكم معكم\nلا تستعجلون، محبي معكم دايم ❤️👑")
             sent_today.add(f"news-after-{dt}-{title}")
+# === ترجمة الاخبار عربي كامل - للاسبوعي واليومي ===
 def translate_news(title):
     t = title.lower()
     if "unemployment rate" in t: return "معدل البطالة"
@@ -144,7 +145,7 @@ def translate_news(title):
     if "fomc" in t: return "اجتماع الفيدرالي"
     if "pmi" in t: return "مؤشر مديري المشتريات"
     return title
-# === الاسبوعي - معدل - ما يطلع فاضي ابدا ===
+# === الاسبوعي - رجع يجيب اخبار - عربي - قوي + وسط - ما يطلع فاضي ===
 def get_weekly_news():
     try:
         r = requests.get("https://nfs.faireconomy.media/ff_calendar_thisweek.xml", timeout=10)
@@ -216,6 +217,7 @@ def send_weekly_report_to(chat_id):
     except: send_msg(chat_id, caption)
 def send_weekly_report():
     for cid in CHAT_IDS: send_weekly_report_to(cid); time.sleep(1)
+# === اليومي - عربي - اليوم بس - قوي + وسط - اذا ما فيه كلام منسق ===
 def send_daily_report_to(chat_id):
     try:
         r = requests.get("https://nfs.faireconomy.media/ff_calendar_thisweek.xml", timeout=10)
@@ -223,8 +225,6 @@ def send_daily_report_to(chat_id):
         now = datetime.utcnow() + timedelta(hours=3)
         days_ar = {"Monday":"الاثنين","Tuesday":"الثلاثاء","Wednesday":"الاربعاء","Thursday":"الخميس","Friday":"الجمعة","Saturday":"السبت","Sunday":"الاحد"}
         months_ar = {1:"يناير",2:"فبراير",3:"مارس",4:"ابريل",5:"مايو",6:"يونيو",7:"يوليو",8:"اغسطس",9:"سبتمبر",10:"اكتوبر",11:"نوفمبر",12:"ديسمبر"}
-        day = days_ar.get(now.strftime("%A"), now.strftime("%A"))
-        date_str = f"{day} {now.day} {months_ar[now.month]}"
         today_list = []
         for e in root.findall("event"):
             if e.findtext("country") not in ["USD","GBP","EUR"]: continue
@@ -239,7 +239,9 @@ def send_daily_report_to(chat_id):
             title = translate_news(e.findtext("title"))
             stars = "⭐⭐⭐" if e.findtext("impact") == "High" else "⭐⭐"
             today_list.append((time_str, title, stars))
-            if len(today_list) >= 7: break
+            if len(today_list) >= 10: break
+        day = days_ar.get(now.strftime("%A"), now.strftime("%A"))
+        date_str = f"{day} {now.day} {months_ar[now.month]}"
         if not today_list:
             caption = f"👑 عائلة محبي - التقرير اليومي 👑\n\n📅 {date_str}\n🕋 بتوقيت مكة\n━━━━━━━━━━━━━━━\n\nاليوم ما توجد اخبار قوية ولا وسط يا عائلة ❤️\n\nالسوق هادي اليوم\nتداولوا على التحليل بس\nلا تستعجلون، ولا تتهورون\n\nمحبي معكم، وعائلة محبي معكم 👑\n\n❤️ انت بعائلة محبي، انت بامان\n👑 @Lovers6777"
             try: send_photo(chat_id, DAILY_PHOTO, caption)
@@ -247,9 +249,7 @@ def send_daily_report_to(chat_id):
             return
         lines = []
         for time_str, title, stars in today_list:
-            lines.append(f"{stars} {time_str}")
-            lines.append(f"{title}")
-            lines.append("")
+            lines.append(f"{stars} | {time_str}"); lines.append(f"{title}"); lines.append("")
         body = "\n".join(lines)
         caption = f"👑 عائلة محبي - التقرير اليومي 👑\n\n📅 {date_str}\n🕋 بتوقيت مكة\n━━━━━━━━━━━━━━━\n\n{body}━━━━━━━━━━━━━━━\n\n⚠️ لا تدخل وقت الخبر\nانتظر السوق يهدى، بعدين حلل وادخل نظيف\n\n❤️ انت بعائلة محبي، انت بامان\n👑 @Lovers6777"
         try: send_photo(chat_id, DAILY_PHOTO, caption)
@@ -410,7 +410,7 @@ def send_gold_prediction(chat_id):
         price_txt = f"الذهب الحين مغلق - اخر سعر كان {fmt_price(price)}"; extra = "\nالسوق مسكر اليوم، بنتوقع على اخر سعر 👑"
     else:
         price_txt = f"الذهب الحين {fmt_price(price)}"; extra = ""
-    txt = f"توقع الافتتاح 👑🔥\n\n{price_txt}{extra}\n\nيا عائلة، تعالوا الكل يتوقع\nتتوقع افتتاح بكرا صاعد ولا نازل؟\n\nاكتب: صاعد او نازل\n\nيلا يا ابطال، ابي اشوف توقعكم كلكم ❤️👑"
+    txt = f"<b>@الكل</b>\n\nتوقع الافتتاح 👑🔥\n\n{price_txt}{extra}\n\nيا عائلة، تعالوا الكل يتوقع\nتتوقع افتتاح بكرا صاعد ولا نازل؟\n\nاكتب: صاعد او نازل\n\nيلا يا ابطال، ابي اشوف توقعكم كلكم ❤️👑"
     send_msg(chat_id, txt)
 def resolve_gold(chat_id, is_friday):
     if chat_id not in gold_pred: return
@@ -491,7 +491,7 @@ def plan_loop():
             now = datetime.utcnow() + timedelta(hours=3)
             key = f"{now.date()}-{now.hour}-{now.minute}"
             if now.hour == 6 and now.minute == 59 and f"{now.date()}-659" not in sent_today:
-                send_to_all("اصحوا يا عائلة 👑⏰\nدعاء الصباح بعد دقيقة، جهزوا نفسكم ❤️"); sent_today.add(f"{now.date()}-659")
+                send_to_all("<b>@الكل</b>\n\nاصحوا يا عائلة 👑⏰\nدعاء الصباح بعد دقيقة، جهزوا نفسكم ❤️"); sent_today.add(f"{now.date()}-659")
             if now.hour == 7 and now.minute == 0 and f"{now.date()}-7" not in sent_today:
                 send_to_all(get_next_dua()); time.sleep(2); send_voice_to_all(); sent_today.add(f"{now.date()}-7")
             if now.hour == 8 and now.minute == 0 and f"{now.date()}-morning-analysis" not in sent_today:
@@ -544,7 +544,7 @@ def plan_loop():
             if now.hour == 22 and now.minute == 59 and f"{now.date()}-gold-pred-alert" not in sent_today:
                 wd = now.weekday()
                 if wd in [6,0,1,2,3]:
-                    send_to_all("تجهزوا يا عائلة 👑🔥\n\nبعد دقيقة بس، مسابقة توقع الافتتاح\n\nاللي يتوقع صح، ياخذ نقطة ويصير بطل الاسبوع\n\nجهزوا نفسكم، الكل يشارك ❤️\n\nمحبي معكم 👑"); sent_today.add(f"{now.date()}-gold-pred-alert")
+                    send_to_all("<b>@الكل</b>\n\nتجهزوا يا عائلة 👑🔥\n\nبعد دقيقة بس، مسابقة توقع الافتتاح\n\nاللي يتوقع صح، ياخذ نقطة ويصير بطل الاسبوع\n\nجهزوا نفسكم، الكل يشارك ❤️\n\nمحبي معكم 👑"); sent_today.add(f"{now.date()}-gold-pred-alert")
             if now.hour == 23 and now.minute == 0 and f"{now.date()}-gold-pred" not in sent_today:
                 wd = now.weekday()
                 if wd in [6,0,1,2,3]:
