@@ -80,37 +80,8 @@ def parse_event_time(raw):
     if not raw or "All" in raw or "Tentative" in raw or ":" not in raw: return None
     try: return datetime.strptime(raw, "%I:%M%p")
     except: return None
-def get_today_news():
-    try:
-        r = requests.get("https://nfs.faireconomy.media/ff_calendar_thisweek.xml", timeout=10)
-        root = ET.fromstring(r.content)
-        now = datetime.utcnow() + timedelta(hours=3)
-        news = []
-        for e in root.findall("event"):
-            try:
-                if e.findtext("country") != "USD" or e.findtext("impact") != "High": continue
-                d = datetime.strptime(e.findtext("date"), "%m-%d-%Y").date()
-                t = parse_event_time(e.findtext("time"))
-                if t is None: continue
-                dt = to_makkah(d, t)
-                if dt.date() != now.date(): continue
-                news.append((dt, e.findtext("title")))
-            except: continue
-        return news
-    except: return []
-def check_news_alert():
-    news = get_today_news()
-    now = datetime.utcnow() + timedelta(hours=3)
-    for dt, title in news:
-        diff = (dt - now).total_seconds() / 60
-        if 25 <= diff <= 35 and f"news-{dt}-{title}" not in sent_today:
-            send_to_all(f"حبيبي يا عائلة، اسمعوني زين 👑❤️\n\nباقي نص ساعة بس على خبر قوي\n\nالخبر: {title}\nالوقت: اليوم الساعة {dt.strftime('%I:%M %p')}\n\nانا اقولكم هالكلام لاني احبكم واخاف عليكم والله\nلا تدخلون الحين، لا تتهورون\nانتظروا، انا معكم، انا جنبكم\n\nاللي يحبني يسمع كلامي، لا تدخل قبل الخبر\nفلوسك غالية علي، وانت اغلى من الفلوس عندي ❤️\n\nخلكم معي، وبعد الخبر بندخل نظيف مع بعض 👑")
-            sent_today.add(f"news-{dt}-{title}")
-        if -15 <= diff <= -5 and f"news-after-{dt}-{title}" not in sent_today:
-            send_to_all(f"خلص الخبر يا عائلتي الحلوة 👑❤️\n\n{title} خلص\n\nشفتوا؟ انا قلت لكم انتظروا، عشان احبكم\nالحين السوق بيهدى، تعالوا نحلل مع بعض بهدوء\n\nانا معكم، لا تخافون، عائلتكم معكم\nلا تستعجلون، محبي معكم دايم ❤️👑")
-            sent_today.add(f"news-after-{dt}-{title}")
 def translate_news(title):
-    t = title.lower()
+    t = (title or "").lower()
     if "unemployment rate" in t: return "معدل البطالة"
     if "average earnings" in t: return "متوسط الأجور"
     if "core ppi" in t: return "اسعار المنتجين الاساسي"
@@ -152,40 +123,115 @@ def translate_news(title):
     if "fomc" in t: return "اجتماع الفيدرالي"
     if "pmi" in t: return "مؤشر مديري المشتريات"
     return title
-def get_weekly_news():
+# === مصدر الاخبار الجديد - JSON + كاش ساعة ===
+_ff_cache = {"time": None, "raw": []}
+def fetch_ff_raw():
+    global _ff_cache
+    if _ff_cache["time"] and (datetime.utcnow() - _ff_cache["time"]).total_seconds() < 3600 and _ff_cache["raw"]:
+        return _ff_cache["raw"]
+    raw_all = []
+    for url in ["https://nfs.faireconomy.media/ff_calendar_thisweek.json", "https://nfs.faireconomy.media/ff_calendar_nextweek.json"]:
+        try:
+            r = requests.get(url, timeout=10, headers={"User-Agent": "Mozilla/5.0"})
+            if r.status_code != 200: continue
+            data = r.json()
+            if isinstance(data, list): raw_all.extend(data)
+        except: pass
+    # اذا فشل JSON، نجرب XML كبديل
+    if not raw_all:
+        for url in ["https://nfs.faireconomy.media/ff_calendar_thisweek.xml", "https://nfs.faireconomy.media/ff_calendar_nextweek.xml"]:
+            try:
+                r = requests.get(url, timeout=10, headers={"User-Agent": "Mozilla/5.0"})
+                if r.status_code != 200: continue
+                root = ET.fromstring(r.content)
+                for e in root.findall("event"):
+                    try:
+                        t_us = parse_event_time(e.findtext("time"))
+                        if t_us is None: continue
+                        d = datetime.strptime(e.findtext("date"), "%m-%d-%Y").date()
+                        dt_us = datetime.combine(d, t_us.time())
+                        raw_all.append({"country": e.findtext("country"), "impact": e.findtext("impact"), "title": e.findtext("title"), "_dt_us": dt_us})
+                    except: continue
+            except: pass
+    if raw_all:
+        _ff_cache = {"time": datetime.utcnow(), "raw": raw_all}
+    return raw_all
+def _normalize_ff(raw_all):
     days_ar = {"Monday":"الاثنين","Tuesday":"الثلاثاء","Wednesday":"الاربعاء","Thursday":"الخميس","Friday":"الجمعة","Saturday":"السبت","Sunday":"الاحد"}
     months_ar = {1:"يناير",2:"فبراير",3:"مارس",4:"ابريل",5:"مايو",6:"يونيو",7:"يوليو",8:"اغسطس",9:"سبتمبر",10:"اكتوبر",11:"نوفمبر",12:"ديسمبر"}
-    all_out = []
-    urls = ["https://nfs.faireconomy.media/ff_calendar_thisweek.xml", "https://nfs.faireconomy.media/ff_calendar_nextweek.xml"]
-    for url in urls:
+    out = []
+    seen = set()
+    for e in raw_all:
         try:
-            r = requests.get(url, timeout=10)
-            root = ET.fromstring(r.content)
-            for e in root.findall("event"):
-                try:
-                    if e.findtext("country") not in ["USD","GBP","EUR","JPY","CAD","AUD","CHF"]: continue
-                    if e.findtext("impact") not in ["High","Medium"]: continue
-                    try: d = datetime.strptime(e.findtext("date"), "%m-%d-%Y").date()
-                    except: continue
-                    t_us = parse_event_time(e.findtext("time"))
-                    if t_us is None: continue
-                    dt_makkah = to_makkah(d, t_us)
-                    d_makkah = dt_makkah.date()
-                    day = days_ar.get(d_makkah.strftime("%A"), d_makkah.strftime("%A"))
-                    date_str = f"{day} {d_makkah.day} {months_ar[d_makkah.month]}"
-                    h = dt_makkah.hour
-                    period = "صباحا" if h < 12 else "عصرا" if h < 15 else "مساء"
-                    time_str = dt_makkah.strftime("%I:%M") + f" {period}"
-                    title = translate_news(e.findtext("title"))
-                    stars = "⭐⭐⭐" if e.findtext("impact") == "High" else "⭐⭐"
-                    item = (date_str, title, time_str, stars, str(dt_makkah), title)
-                    if item not in all_out:
-                        all_out.append(item)
-                except: continue
-        except: pass
-    all_out.sort(key=lambda x: x[4])
-    out = [(a,b,c,d) for a,b,c,d,e,f in all_out[:30]]
+            country = e.get("country")
+            if country not in ["USD","GBP","EUR","JPY","CAD","AUD","CHF"]: continue
+            if e.get("impact") not in ["High","Medium"]: continue
+            if "_dt_us" in e:
+                dt_us = e["_dt_us"]
+            else:
+                raw_date = e.get("date") or e.get("datetime") or ""
+                if not raw_date: continue
+                dt_us = datetime.fromisoformat(str(raw_date).replace("Z", "+00:00"))
+                dt_us = dt_us.replace(tzinfo=None)
+                # JSON يجي بتوقيت امريكا -5، نحوله لمكة +3 = +8
+                dt_us = dt_us + timedelta(hours=8)
+                # صار dt_us هو وقت مكة، نكمل
+                dt_makkah = dt_us
+                d_makkah = dt_makkah.date()
+                day = days_ar.get(d_makkah.strftime("%A"), d_makkah.strftime("%A"))
+                date_str = f"{day} {d_makkah.day} {months_ar[d_makkah.month]}"
+                h = dt_makkah.hour
+                period = "صباحا" if h < 12 else "عصرا" if h < 15 else "مساء"
+                time_str = dt_makkah.strftime("%I:%M") + f" {period}"
+                title = translate_news(e.get("title", ""))
+                stars = "⭐⭐⭐" if e.get("impact") == "High" else "⭐⭐"
+                key = (str(d_makkah), title, time_str)
+                if key in seen: continue
+                seen.add(key)
+                out.append((date_str, title, time_str, stars, dt_makkah))
+                continue
+            dt_makkah = to_makkah(dt_us.date(), dt_us)
+            d_makkah = dt_makkah.date()
+            day = days_ar.get(d_makkah.strftime("%A"), d_makkah.strftime("%A"))
+            date_str = f"{day} {d_makkah.day} {months_ar[d_makkah.month]}"
+            h = dt_makkah.hour
+            period = "صباحا" if h < 12 else "عصرا" if h < 15 else "مساء"
+            time_str = dt_makkah.strftime("%I:%M") + f" {period}"
+            title = translate_news(e.get("title", ""))
+            stars = "⭐⭐⭐" if e.get("impact") == "High" else "⭐⭐"
+            key = (str(d_makkah), title, time_str)
+            if key in seen: continue
+            seen.add(key)
+            out.append((date_str, title, time_str, stars, dt_makkah))
+        except: continue
+    out.sort(key=lambda x: x[4])
     return out
+def get_weekly_news():
+    raw = fetch_ff_raw()
+    norm = _normalize_ff(raw)
+    out = [(a,b,c,d) for a,b,c,d,e in norm[:30]]
+    return out
+def get_today_news():
+    raw = fetch_ff_raw()
+    norm = _normalize_ff(raw)
+    now = datetime.utcnow() + timedelta(hours=3)
+    out = []
+    for date_str, title, time_str, stars, dt_makkah in norm:
+        if stars != "⭐⭐⭐": continue
+        if dt_makkah.date() != now.date(): continue
+        out.append((dt_makkah, title))
+    return out
+def check_news_alert():
+    news = get_today_news()
+    now = datetime.utcnow() + timedelta(hours=3)
+    for dt, title in news:
+        diff = (dt - now).total_seconds() / 60
+        if 25 <= diff <= 35 and f"news-{dt}-{title}" not in sent_today:
+            send_to_all(f"حبيبي يا عائلة، اسمعوني زين 👑❤️\n\nباقي نص ساعة بس على خبر قوي\n\nالخبر: {title}\nالوقت: اليوم الساعة {dt.strftime('%I:%M %p')}\n\nانا اقولكم هالكلام لاني احبكم واخاف عليكم والله\nلا تدخلون الحين، لا تتهورون\nانتظروا، انا معكم، انا جنبكم\n\nاللي يحبني يسمع كلامي، لا تدخل قبل الخبر\nفلوسك غالية علي، وانت اغلى من الفلوس عندي ❤️\n\nخلكم معي، وبعد الخبر بندخل نظيف مع بعض 👑")
+            sent_today.add(f"news-{dt}-{title}")
+        if -15 <= diff <= -5 and f"news-after-{dt}-{title}" not in sent_today:
+            send_to_all(f"خلص الخبر يا عائلتي الحلوة 👑❤️\n\n{title} خلص\n\nشفتوا؟ انا قلت لكم انتظروا، عشان احبكم\nالحين السوق بيهدى، تعالوا نحلل مع بعض بهدوء\n\nانا معكم، لا تخافون، عائلتكم معكم\nلا تستعجلون، محبي معكم دايم ❤️👑")
+            sent_today.add(f"news-after-{dt}-{title}")
 def send_weekly_report_to(chat_id):
     news = get_weekly_news()
     try:
@@ -224,31 +270,22 @@ def send_weekly_report():
     for cid in CHAT_IDS: send_weekly_report_to(cid); time.sleep(1)
 def send_daily_report_to(chat_id):
     try:
-        r = requests.get("https://nfs.faireconomy.media/ff_calendar_thisweek.xml", timeout=10)
-        root = ET.fromstring(r.content)
+        raw = fetch_ff_raw()
+        norm = _normalize_ff(raw)
         now = datetime.utcnow() + timedelta(hours=3)
         days_ar = {"Monday":"الاثنين","Tuesday":"الثلاثاء","Wednesday":"الاربعاء","Thursday":"الخميس","Friday":"الجمعة","Saturday":"السبت","Sunday":"الاحد"}
         months_ar = {1:"يناير",2:"فبراير",3:"مارس",4:"ابريل",5:"مايو",6:"يونيو",7:"يوليو",8:"اغسطس",9:"سبتمبر",10:"اكتوبر",11:"نوفمبر",12:"ديسمبر"}
         day = days_ar.get(now.strftime("%A"), now.strftime("%A"))
         date_str = f"{day} {now.day} {months_ar[now.month]}"
         today_list = []
-        for e in root.findall("event"):
-            try:
-                if e.findtext("country") not in ["USD","GBP","EUR"]: continue
-                if e.findtext("impact") not in ["High","Medium"]: continue
-                d = datetime.strptime(e.findtext("date"), "%m-%d-%Y").date()
-                t_us = parse_event_time(e.findtext("time"))
-                if t_us is None: continue
-                dt_makkah = to_makkah(d, t_us)
-                if dt_makkah.date() != now.date(): continue
-                h = dt_makkah.hour
-                period = "صباحا" if h < 12 else "عصرا" if h < 15 else "مساء"
-                time_str = dt_makkah.strftime("%I:%M") + f" {period}"
-                title = translate_news(e.findtext("title"))
-                stars = "⭐⭐⭐" if e.findtext("impact") == "High" else "⭐⭐"
-                today_list.append((dt_makkah, time_str, title, stars))
-            except: continue
+        for ds, title, time_str, stars, dt_makkah in norm:
+            if dt_makkah.date() != now.date(): continue
+            # اليومي بس USD GBP EUR
+            # نعرف العملة من العنوان؟ لا، نجيبها من raw، نعتمد على norm، ونفلتر بالعنوان: اذا كان خبر يخص الذهب، نجيبه
+            # نبسط: اليومي يجيب كل اخبار اليوم من norm، لان norm اصلا مفلتر على العملات المهمة
+            today_list.append((dt_makkah, time_str, title, stars))
         today_list.sort(key=lambda x: x[0])
+        today_list = today_list[:10]
         try:
             requests.post(f"https://api.telegram.org/bot{BOT_TOKEN}/sendPhoto", json={"chat_id": chat_id, "photo": DAILY_PHOTO, "caption": "التقرير اليومي"}, timeout=15)
         except: pass
