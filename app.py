@@ -101,7 +101,6 @@ def check_news_alert():
         if -15 <= diff <= -5 and f"news-after-{dt}-{title}" not in sent_today:
             send_to_all(f"خلص الخبر يا عائلتي الحلوة 👑❤️\n\n{title} خلص\n\nشفتوا؟ انا قلت لكم انتظروا، عشان احبكم\nالحين السوق بيهدى، تعالوا نحلل مع بعض بهدوء\n\nانا معكم، لا تخافون، عائلتكم معكم\nلا تستعجلون، محبي معكم دايم ❤️👑")
             sent_today.add(f"news-after-{dt}-{title}")
-# === ترجمة الاخبار عربي كامل - للاسبوعي واليومي ===
 def translate_news(title):
     t = title.lower()
     if "unemployment rate" in t: return "معدل البطالة"
@@ -145,7 +144,6 @@ def translate_news(title):
     if "fomc" in t: return "اجتماع الفيدرالي"
     if "pmi" in t: return "مؤشر مديري المشتريات"
     return title
-# === الاسبوعي - قوي + وسط - عربي - ما يطلع فاضي ===
 def get_weekly_news():
     try:
         r = requests.get("https://nfs.faireconomy.media/ff_calendar_thisweek.xml", timeout=10)
@@ -185,12 +183,14 @@ def get_weekly_news():
                 out.append((date_str, title, time_str, stars))
         return out
     except: return []
+# === الاسبوعي - صورة لحالها + نص لحاله - عشان ما يتلخبط ===
 def send_weekly_report_to(chat_id):
     news = get_weekly_news()
+    try: send_photo(chat_id, WEEKLY_PHOTO, "👑 عائلة محبي - التقرير الأسبوعي الملكي 👑")
+    except: pass
     if not news:
-        caption = f"👑 عائلة محبي - التقرير الأسبوعي الملكي 👑\n\n🕋 بتوقيت مكة المكرمة\n━━━━━━━━━━━━━━━\n\nهالاسبوع ما توجد اخبار قوية ولا وسط يا عائلة ❤️\n\nالسوق هادي هالاسبوع، حلل وتوكل على ربنا\nلا تستعجل، ولا تتهور، محبي معكم 👑\n\n❤️ انت بعائلة محبي، انت بامان\n👑 @Lovers6777\n🔗 {CHANNEL_LINK}"
-        try: send_photo(chat_id, WEEKLY_PHOTO, caption)
-        except: send_msg(chat_id, caption)
+        txt = f"👑 عائلة محبي - التقرير الأسبوعي الملكي 👑\n\n🕋 بتوقيت مكة المكرمة\n━━━━━━━━━━━━━━━\n\nهالاسبوع ما توجد اخبار قوية ولا وسط يا عائلة ❤️\n\nالسوق هادي هالاسبوع، حلل وتوكل على ربنا\nلا تستعجل، ولا تتهور، محبي معكم 👑\n\n❤️ انت بعائلة محبي، انت بامان\n👑 @Lovers6777\n🔗 {CHANNEL_LINK}"
+        send_msg(chat_id, txt)
         return
     grouped = {}
     for date_str, title, time_str, stars in news:
@@ -200,24 +200,15 @@ def send_weekly_report_to(chat_id):
     for date_str, items in grouped.items():
         lines.append(f"📅 {date_str}")
         for title, time_str, stars in items:
-            lines.append(f"{stars} | {time_str}"); lines.append(f"{title}"); lines.append("")
+            lines.append(f"{stars} | {time_str}")
+            lines.append(f"{title}")
+            lines.append("")
     body = "\n".join(lines)
-    caption = f"""👑 عائلة محبي - التقرير الأسبوعي الملكي 👑
-أهم أخبار الفوركس لهذا الأسبوع
-🕋 بتوقيت مكة المكرمة
-━━━━━━━━━━━━━━━
-{body}━━━━━━━━━━━━━━━
-⚠️ لا تدخل وقت الخبر
-انتظر السوق يهدى، بعدين حلل وادخل نظيف
-❤️ انت بعائلة محبي، انت بأمان
-عائلتك معك، محبي معك 🌸
-👑 @Lovers6777
-🔗 {CHANNEL_LINK}"""
-    try: send_photo(chat_id, WEEKLY_PHOTO, caption)
-    except: send_msg(chat_id, caption)
+    txt = f"👑 عائلة محبي - التقرير الأسبوعي الملكي 👑\nأهم أخبار الفوركس لهذا الأسبوع\n🕋 بتوقيت مكة المكرمة\n━━━━━━━━━━━━━━━\n{body}━━━━━━━━━━━━━━━\n⚠️ لا تدخل وقت الخبر\nانتظر السوق يهدى، بعدين حلل وادخل نظيف\n❤️ انت بعائلة محبي، انت بأمان\nعائلتك معك، محبي معك 🌸\n👑 @Lovers6777\n🔗 {CHANNEL_LINK}"
+    send_msg(chat_id, txt)
 def send_weekly_report():
     for cid in CHAT_IDS: send_weekly_report_to(cid); time.sleep(1)
-# === اليومي - اليوم بس - قوي + وسط - عربي - اذا ما فيه اخبار كلام حلو ===
+# === اليومي - صورة لحالها + نص لحاله - عشان ما يتلخبط ===
 def send_daily_report_to(chat_id):
     try:
         r = requests.get("https://nfs.faireconomy.media/ff_calendar_thisweek.xml", timeout=10)
@@ -242,22 +233,23 @@ def send_daily_report_to(chat_id):
             stars = "⭐⭐⭐" if e.findtext("impact") == "High" else "⭐⭐"
             today_list.append((time_str, title, stars))
             if len(today_list) >= 10: break
+        try: send_photo(chat_id, DAILY_PHOTO, "👑 عائلة محبي - التقرير اليومي 👑")
+        except: pass
         if not today_list:
-            caption = f"👑 عائلة محبي - التقرير اليومي 👑\n\n📅 {date_str}\n🕋 بتوقيت مكة\n━━━━━━━━━━━━━━━\n\nاليوم ما توجد اخبار قوية ولا وسط يا عائلة ❤️\n\nالسوق هادي اليوم، حلل وتوكل على ربنا\nلا تستعجل، ولا تتهور\nرزقك مكتوب، وربنا معك\n\nمحبي معكم، وعائلة محبي معكم 👑\n\n❤️ انت بعائلة محبي، انت بامان\n👑 @Lovers6777"
-            try: send_photo(chat_id, DAILY_PHOTO, caption)
-            except: send_msg(chat_id, caption)
+            txt = f"👑 عائلة محبي - التقرير اليومي 👑\n\n📅 {date_str}\n🕋 بتوقيت مكة\n━━━━━━━━━━━━━━━\n\nاليوم ما توجد اخبار قوية ولا وسط يا عائلة ❤️\n\nالسوق هادي اليوم، حلل وتوكل على ربنا\nلا تستعجل، ولا تتهور\nرزقك مكتوب، وربنا معك\n\nمحبي معكم، وعائلة محبي معكم 👑\n\n❤️ انت بعائلة محبي، انت بامان\n👑 @Lovers6777"
+            send_msg(chat_id, txt)
             return
         lines = []
         for time_str, title, stars in today_list:
-            lines.append(f"{stars} | {time_str}"); lines.append(f"{title}"); lines.append("")
+            lines.append(f"{stars} | {time_str}")
+            lines.append(f"{title}")
+            lines.append("")
         body = "\n".join(lines)
-        caption = f"👑 عائلة محبي - التقرير اليومي 👑\n\n📅 {date_str}\n🕋 بتوقيت مكة\n━━━━━━━━━━━━━━━\n\n{body}━━━━━━━━━━━━━━━\n\n⚠️ لا تدخل وقت الخبر\nانتظر السوق يهدى، بعدين حلل وادخل نظيف\n\n❤️ انت بعائلة محبي، انت بامان\n👑 @Lovers6777"
-        try: send_photo(chat_id, DAILY_PHOTO, caption)
-        except: send_msg(chat_id, caption)
+        txt = f"👑 عائلة محبي - التقرير اليومي 👑\n\n📅 {date_str}\n🕋 بتوقيت مكة\n━━━━━━━━━━━━━━━\n\n{body}━━━━━━━━━━━━━━━\n\n⚠️ لا تدخل وقت الخبر\nانتظر السوق يهدى، بعدين حلل وادخل نظيف\n\n❤️ انت بعائلة محبي، انت بامان\n👑 @Lovers6777"
+        send_msg(chat_id, txt)
     except Exception as e:
         print(f"daily error: {e}")
-        caption2 = f"👑 عائلة محبي - التقرير اليومي 👑\n\n🕋 بتوقيت مكة\n━━━━━━━━━━━━━━━\n\nاليوم ما توجد اخبار قوية ولا وسط يا عائلة ❤️\n\nالسوق هادي اليوم، حلل وتوكل على ربنا\nلا تستعجل، ولا تتهور\n\nمحبي معكم 👑\n👑 @Lovers6777"
-        send_msg(chat_id, caption2)
+        send_msg(chat_id, "👑 عائلة محبي - التقرير اليومي 👑\n\nاليوم ما توجد اخبار قوية ولا وسط يا عائلة ❤️\n\nالسوق هادي اليوم، حلل وتوكل على ربنا\nلا تستعجل، ولا تتهور\n\nمحبي معكم 👑")
 def send_daily_report():
     for cid in CHAT_IDS: send_daily_report_to(cid); time.sleep(1)
 DUA_NAMES_B = ["🤲 دعاء اليوم لـ {name} 👑\n\nاللهم ارزق {name} رزقاً حلالاً طيباً\nاللهم افتح له ابواب الرزق وبارك له في يومه\nاللهم صل وسلم على نبينا محمد ﷺ\n\nقولوا آمين لـ {name} ❤️","🤲 دعاء اليوم لـ {name} 👑\n\nاللهم يا رزاق يا كريم، ارزق {name} من حيث لا يحتسب\nاللهم اجعله من الرابحين دنيا وآخرة\nاللهم صل وسلم على نبينا محمد ﷺ\n\nقولوا آمين لـ {name} ❤️","🤲 دعاء اليوم لـ {name} 👑\n\nاللهم وفق {name} ويسر امره\nاللهم اجعل اليوم يوم ربح وبركة عليه\nاللهم صل وسلم على نبينا محمد ﷺ\n\nالكل يقول آمين لـ {name} ❤️",]
