@@ -70,13 +70,16 @@ def is_us_summer(d):
     first_sun_nov = nov1 + timedelta(days=(6 - nov1.weekday()) % 7)
     return second_sun_mar <= d < first_sun_nov
 def get_makkah_offset(d):
-    # الشتاء: مكة +3 - امريكا -5 = 8
-    # الصيف: مكة +3 - امريكا -4 = 7
     if is_us_summer(d): return 7
     else: return 8
 def to_makkah(d, t_us):
     offset = get_makkah_offset(d)
     return datetime.combine(d, t_us.time()) + timedelta(hours=offset)
+def parse_event_time(raw):
+    raw = (raw or "").strip()
+    if not raw or "All" in raw or "Tentative" in raw or ":" not in raw: return None
+    try: return datetime.strptime(raw, "%I:%M%p")
+    except: return None
 def get_today_news():
     try:
         r = requests.get("https://nfs.faireconomy.media/ff_calendar_thisweek.xml", timeout=10)
@@ -84,12 +87,15 @@ def get_today_news():
         now = datetime.utcnow() + timedelta(hours=3)
         news = []
         for e in root.findall("event"):
-            if e.findtext("country") != "USD" or e.findtext("impact") != "High": continue
-            d = datetime.strptime(e.findtext("date"), "%m-%d-%Y").date()
-            if d != now.date(): continue
-            t = datetime.strptime(e.findtext("time"), "%I:%M%p")
-            dt = to_makkah(d, t)
-            news.append((dt, e.findtext("title")))
+            try:
+                if e.findtext("country") != "USD" or e.findtext("impact") != "High": continue
+                d = datetime.strptime(e.findtext("date"), "%m-%d-%Y").date()
+                t = parse_event_time(e.findtext("time"))
+                if t is None: continue
+                dt = to_makkah(d, t)
+                if dt.date() != now.date(): continue
+                news.append((dt, e.findtext("title")))
+            except: continue
         return news
     except: return []
 def check_news_alert():
@@ -156,23 +162,26 @@ def get_weekly_news():
             r = requests.get(url, timeout=10)
             root = ET.fromstring(r.content)
             for e in root.findall("event"):
-                if e.findtext("country") not in ["USD","GBP","EUR","JPY","CAD","AUD","CHF"]: continue
-                if e.findtext("impact") not in ["High","Medium"]: continue
-                try: d = datetime.strptime(e.findtext("date"), "%m-%d-%Y").date()
+                try:
+                    if e.findtext("country") not in ["USD","GBP","EUR","JPY","CAD","AUD","CHF"]: continue
+                    if e.findtext("impact") not in ["High","Medium"]: continue
+                    try: d = datetime.strptime(e.findtext("date"), "%m-%d-%Y").date()
+                    except: continue
+                    t_us = parse_event_time(e.findtext("time"))
+                    if t_us is None: continue
+                    dt_makkah = to_makkah(d, t_us)
+                    d_makkah = dt_makkah.date()
+                    day = days_ar.get(d_makkah.strftime("%A"), d_makkah.strftime("%A"))
+                    date_str = f"{day} {d_makkah.day} {months_ar[d_makkah.month]}"
+                    h = dt_makkah.hour
+                    period = "صباحا" if h < 12 else "عصرا" if h < 15 else "مساء"
+                    time_str = dt_makkah.strftime("%I:%M") + f" {period}"
+                    title = translate_news(e.findtext("title"))
+                    stars = "⭐⭐⭐" if e.findtext("impact") == "High" else "⭐⭐"
+                    item = (date_str, title, time_str, stars, str(dt_makkah), title)
+                    if item not in all_out:
+                        all_out.append(item)
                 except: continue
-                t_us = datetime.strptime(e.findtext("time"), "%I:%M%p")
-                dt_makkah = to_makkah(d, t_us)
-                d_makkah = dt_makkah.date()
-                day = days_ar.get(d_makkah.strftime("%A"), d_makkah.strftime("%A"))
-                date_str = f"{day} {d_makkah.day} {months_ar[d_makkah.month]}"
-                h = dt_makkah.hour
-                period = "صباحا" if h < 12 else "عصرا" if h < 15 else "مساء"
-                time_str = dt_makkah.strftime("%I:%M") + f" {period}"
-                title = translate_news(e.findtext("title"))
-                stars = "⭐⭐⭐" if e.findtext("impact") == "High" else "⭐⭐"
-                item = (date_str, title, time_str, stars, str(dt_makkah), title)
-                if item not in all_out:
-                    all_out.append(item)
         except: pass
     all_out.sort(key=lambda x: x[4])
     out = [(a,b,c,d) for a,b,c,d,e,f in all_out[:30]]
@@ -190,7 +199,6 @@ def send_weekly_report_to(chat_id):
             requests.post(f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage", json={"chat_id": chat_id, "text": txt}, timeout=10)
         except: pass
         return
-    # نفصل القوي عن الوسط عشان يطلع نظيف
     strong = [x for x in news if x[3] == "⭐⭐⭐"]
     medium = [x for x in news if x[3] == "⭐⭐"]
     def build_grouped(items):
@@ -225,19 +233,22 @@ def send_daily_report_to(chat_id):
         date_str = f"{day} {now.day} {months_ar[now.month]}"
         today_list = []
         for e in root.findall("event"):
-            if e.findtext("country") not in ["USD","GBP","EUR"]: continue
-            if e.findtext("impact") not in ["High","Medium"]: continue
-            d = datetime.strptime(e.findtext("date"), "%m-%d-%Y").date()
-            t_us = datetime.strptime(e.findtext("time"), "%I:%M%p")
-            dt_makkah = to_makkah(d, t_us)
-            if dt_makkah.date() != now.date(): continue
-            h = dt_makkah.hour
-            period = "صباحا" if h < 12 else "عصرا" if h < 15 else "مساء"
-            time_str = dt_makkah.strftime("%I:%M") + f" {period}"
-            title = translate_news(e.findtext("title"))
-            stars = "⭐⭐⭐" if e.findtext("impact") == "High" else "⭐⭐"
-            today_list.append((time_str, title, stars))
-            if len(today_list) >= 10: break
+            try:
+                if e.findtext("country") not in ["USD","GBP","EUR"]: continue
+                if e.findtext("impact") not in ["High","Medium"]: continue
+                d = datetime.strptime(e.findtext("date"), "%m-%d-%Y").date()
+                t_us = parse_event_time(e.findtext("time"))
+                if t_us is None: continue
+                dt_makkah = to_makkah(d, t_us)
+                if dt_makkah.date() != now.date(): continue
+                h = dt_makkah.hour
+                period = "صباحا" if h < 12 else "عصرا" if h < 15 else "مساء"
+                time_str = dt_makkah.strftime("%I:%M") + f" {period}"
+                title = translate_news(e.findtext("title"))
+                stars = "⭐⭐⭐" if e.findtext("impact") == "High" else "⭐⭐"
+                today_list.append((dt_makkah, time_str, title, stars))
+            except: continue
+        today_list.sort(key=lambda x: x[0])
         try:
             requests.post(f"https://api.telegram.org/bot{BOT_TOKEN}/sendPhoto", json={"chat_id": chat_id, "photo": DAILY_PHOTO, "caption": "التقرير اليومي"}, timeout=15)
         except: pass
@@ -246,13 +257,18 @@ def send_daily_report_to(chat_id):
             txt = f"عائلة محبي - التقرير اليومي\n\n{date_str}\nبتوقيت مكة\n----------------\n\nاليوم ما توجد اخبار قوية ولا وسط يا عائلة\n\nالسوق هادي اليوم، حلل وتوكل على ربنا\nلا تستعجل، ولا تتهور\nرزقك مكتوب، وربنا معك\n\nمحبي معكم، وعائلة محبي معكم\n\nانت بعائلة محبي، انت بامان\n@Lovers6777"
             requests.post(f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage", json={"chat_id": chat_id, "text": txt}, timeout=10)
             return
-        lines = []
-        for time_str, title, stars in today_list:
-            lines.append(f"{stars} | {time_str}")
-            lines.append(f"{title}")
-            lines.append("")
-        body = "\n".join(lines)
-        txt = f"عائلة محبي - التقرير اليومي\n\n{date_str}\nبتوقيت مكة\n----------------\n\n{body}----------------\n\nلا تدخل وقت الخبر القوي\nانتظر السوق يهدى، بعدين حلل وادخل نظيف\nالوسط انتبه له، حركته خفيفة\n\nانت بعائلة محبي، انت بامان\n@Lovers6777"
+        strong = [x for x in today_list if x[3] == "⭐⭐⭐"]
+        medium = [x for x in today_list if x[3] == "⭐⭐"]
+        def build(lst):
+            lines = []
+            for _, time_str, title, stars in lst:
+                lines.append(f"{stars} | {time_str}")
+                lines.append(f"{title}")
+                lines.append("")
+            return "\n".join(lines)
+        strong_txt = build(strong) if strong else "ما فيه اخبار قوية اليوم\n"
+        medium_txt = build(medium) if medium else "ما فيه اخبار وسط اليوم\n"
+        txt = f"عائلة محبي - التقرير اليومي\n\n{date_str}\nبتوقيت مكة\n----------------\n🔴 اخبار قوية - لا تدخل وقتها\n{strong_txt}\n----------------\n🟡 اخبار وسط - انتبه لها\n{medium_txt}\n----------------\nلا تدخل وقت الخبر القوي\nانتظر السوق يهدى، بعدين حلل وادخل نظيف\n\nانت بعائلة محبي، انت بامان\n@Lovers6777"
         requests.post(f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage", json={"chat_id": chat_id, "text": txt}, timeout=10)
     except Exception as e:
         print(f"daily error: {e}")
