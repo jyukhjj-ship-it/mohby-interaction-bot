@@ -147,7 +147,6 @@ def translate_news(title):
 def get_weekly_news():
     days_ar = {"Monday":"الاثنين","Tuesday":"الثلاثاء","Wednesday":"الاربعاء","Thursday":"الخميس","Friday":"الجمعة","Saturday":"السبت","Sunday":"الاحد"}
     months_ar = {1:"يناير",2:"فبراير",3:"مارس",4:"ابريل",5:"مايو",6:"يونيو",7:"يوليو",8:"اغسطس",9:"سبتمبر",10:"اكتوبر",11:"نوفمبر",12:"ديسمبر"}
-    now = datetime.utcnow() + timedelta(hours=3)
     all_out = []
     urls = ["https://nfs.faireconomy.media/ff_calendar_thisweek.xml", "https://nfs.faireconomy.media/ff_calendar_nextweek.xml"]
     for url in urls:
@@ -159,8 +158,6 @@ def get_weekly_news():
                 if e.findtext("impact") not in ["High","Medium"]: continue
                 try: d = datetime.strptime(e.findtext("date"), "%m-%d-%Y").date()
                 except: continue
-                if d < now.date(): continue
-                if (d - now.date()).days > 7: continue
                 t_us = datetime.strptime(e.findtext("time"), "%I:%M%p")
                 dt_makkah = to_makkah(d, t_us)
                 day = days_ar.get(d.strftime("%A"), d.strftime("%A"))
@@ -179,13 +176,11 @@ def get_weekly_news():
     return out
 def send_weekly_report_to(chat_id):
     news = get_weekly_news()
-    # 1 - الصورة خليتها، كابشن سطر واحد بس، بدون HTML عشان ما يتلخبط
     try:
         url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendPhoto"
         requests.post(url, json={"chat_id": chat_id, "photo": WEEKLY_PHOTO, "caption": "التقرير الأسبوعي الملكي"}, timeout=15)
     except: pass
     time.sleep(1)
-    # 2 - التقرير نص لحاله، بدون HTML وبدون خط طويل، عشان ما يركب فوق بعض
     if not news:
         txt = "عائلة محبي - التقرير الأسبوعي الملكي\n\nبتوقيت مكة المكرمة\n----------------\n\nهالاسبوع ما توجد اخبار قوية ولا وسط يا عائلة\n\nالسوق هادي هالاسبوع، حلل وتوكل على ربنا\nلا تستعجل، ولا تتهور، محبي معكم\n\nانت بعائلة محبي، انت بامان\n@Lovers6777\n" + CHANNEL_LINK
         try:
