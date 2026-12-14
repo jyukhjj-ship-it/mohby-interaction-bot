@@ -29,9 +29,7 @@ story_points = {}
 last_seen = {}
 missed_sent = set()
 last_gold_price = {"price": 4339.40}
-# الاسبوعي - لا تحركه، مثل ما هو
 WEEKLY_PHOTO = "AgACAgQAAx0CfOkw8gACCsVrHu7MrW2wJ07o9oGq3zFEeoFzsgACeBFrG-t_-FBJKz6vYjWqLwEAAwIAA3kAAz0E"
-# اليومي - صورة جديدة، ارسل الصورة اللي رسلتها لك للبوت وخذ File ID وحطه هنا
 DAILY_PHOTO = "حط_هنا_File_ID_صورة_اليومي"
 CHANNEL_LINK = "https://t.me/+mNLq4Ugf-IQ2MjNk"
 PRIVATE_LINK = "https://t.me/Lovers6777"
@@ -92,10 +90,6 @@ def translate_news(title, country=""):
     elif "gdp" in t: base = "الناتج المحلي"
     elif "ism manufacturing" in t: base = "مؤشر مديري المشتريات الصناعي"
     elif "ism services" in t: base = "مؤشر مديري المشتريات الخدمي"
-    elif "french flash manufacturing" in t: base = "مؤشر مديري المشتريات الفرنسي - الصناعي"
-    elif "french flash services" in t: base = "مؤشر مديري المشتريات الفرنسي - الخدمي"
-    elif "german flash manufacturing" in t: base = "مؤشر مديري المشتريات الالماني - الصناعي"
-    elif "german flash services" in t: base = "مؤشر مديري المشتريات الالماني - الخدمي"
     elif "flash manufacturing" in t: base = "مؤشر مديري المشتريات - الصناعي"
     elif "flash services" in t: base = "مؤشر مديري المشتريات - الخدمي"
     elif "main refinancing rate" in t: base = "سعر إعادة التمويل - الأوروبي"
@@ -127,7 +121,7 @@ def translate_news(title, country=""):
     elif "pmi" in t: base = "مؤشر مديري المشتريات"
     if country: return f"{country} - {base}{suffix}"
     return f"{base}{suffix}"
-# ===== دالة وحدة للاخبار - اسبوعي ويومي =====
+# ===== دالة وحدة - USD بس + قرارات البنوك المركزية =====
 _ff_cache = {"time": None, "raw": []}
 def get_all_news():
     global _ff_cache
@@ -151,7 +145,6 @@ def get_all_news():
                             t_us = parse_event_time(e.findtext("time"))
                             if t_us is None: continue
                             d = datetime.strptime(e.findtext("date"), "%m-%d-%Y").date()
-                            # XML وقته امريكي ET -5، نحوله لمكة صح
                             dt_et = datetime.combine(d, t_us.time()).replace(tzinfo=timezone(timedelta(hours=-5)))
                             dt_makkah = dt_et.astimezone(MAKKAH_TZ).replace(tzinfo=None)
                             raw_all.append({"country": e.findtext("country"), "impact": e.findtext("impact"), "title": e.findtext("title"), "_dt_makkah": dt_makkah})
@@ -165,9 +158,15 @@ def get_all_news():
     for e in raw_all:
         try:
             country = (e.get("country") or "").strip()
-            if country not in ["USD","GBP","EUR","JPY","CAD","AUD","CHF"]: continue
+            # قوي + وسط بس
             if e.get("impact") not in ["High","Medium"]: continue
             orig = (e.get("title") or "").strip()
+            orig_low = orig.lower()
+            # USD بس هو المهم للذهب، + قرارات البنوك المركزية فقط
+            if country != "USD":
+                # نسمح بس لقرار فائدة او مؤتمر بنك مركزي من GBP / EUR / JPY
+                if country not in ["GBP","EUR","JPY"]: continue
+                if not any(k in orig_low for k in ["bank rate","refinancing rate","policy rate","press conference","monetary policy","interest rate decision","official bank rate"]): continue
             if "_dt_makkah" in e:
                 dt_makkah = e["_dt_makkah"]
             else:
@@ -194,7 +193,7 @@ def get_all_news():
     return out
 def get_weekly_news():
     all_n = get_all_news()
-    return [(x["date_str"], x["title"], x["time_str"], x["stars"]) for x in all_n[:35]]
+    return [(x["date_str"], x["title"], x["time_str"], x["stars"]) for x in all_n[:20]]
 def get_today_news():
     now = datetime.utcnow() + timedelta(hours=3)
     out = []
@@ -251,7 +250,7 @@ def send_weekly_report_to(chat_id):
     strong, medium, build = build_news_text(all_n)
     strong_txt = build(strong, by_day=True) if strong else "ما فيه اخبار قوية هالاسبوع\n"
     medium_txt = build(medium, by_day=True) if medium else "ما فيه اخبار وسط هالاسبوع\n"
-    txt = "عائلة محبي - التقرير الأسبوعي الملكي\nأهم أخبار الفوركس لهذا الأسبوع\nبتوقيت مكة المكرمة\n----------------\n🔴 اخبار قوية - لا تدخل وقتها\n" + strong_txt + "\n----------------\n🟡 اخبار وسط - انتبه لها، حركة خفيفة\n" + medium_txt + "\n----------------\nلا تدخل وقت الخبر القوي\nانتظر السوق يهدى، بعدين حلل وادخل نظيف\nالوسط يأثر بس خفيف، تداول بحذر\nانت بعائلة محبي، انت بأمان\nعائلتك معك، محبي معك\n@Lovers6777\n" + CHANNEL_LINK
+    txt = "عائلة محبي - التقرير الأسبوعي الملكي\nأهم أخبار الدولار لهذا الأسبوع\nبتوقيت مكة المكرمة\n----------------\n🔴 اخبار قوية - لا تدخل وقتها\n" + strong_txt + "\n----------------\n🟡 اخبار وسط - انتبه لها، حركة خفيفة\n" + medium_txt + "\n----------------\nلا تدخل وقت الخبر القوي\nانتظر السوق يهدى، بعدين حلل وادخل نظيف\nالوسط يأثر بس خفيف، تداول بحذر\nانت بعائلة محبي، انت بأمان\nعائلتك معك، محبي معك\n@Lovers6777\n" + CHANNEL_LINK
     try: requests.post(f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage", json={"chat_id": chat_id, "text": txt}, timeout=10)
     except: pass
 def send_weekly_report():
@@ -565,7 +564,6 @@ def plan_loop():
                 if wd in [6,0,1,2,3]:
                     for cid in CHAT_IDS: send_gold_prediction(cid)
                     sent_today.add(f"{now.date()}-gold-pred")
-            summer = False
             is_result_time = (now.hour == 2 and now.minute == 1)
             if is_result_time and f"{now.date()}-gold-res" not in sent_today:
                 is_friday = (now.weekday() == 4)
@@ -573,7 +571,7 @@ def plan_loop():
                 sent_today.add(f"{now.date()}-gold-res")
             if now.hour == 23 and now.minute == 30 and f"{now.date()}-2330" not in sent_today:
                 if now.weekday() == 3: send_to_all("ليلة جمعة مباركة يا عائلتي ❤️👑\n\nاليوم لا صفقات، بس سوالف بينكم\nمنو تعب؟ منو ربح؟ منو خسر؟\n\nيلا سوالفوا مع بعض، وكل واحد يطمن على الثاني ❤️\n\nبكرا الجمعة راحة، الا اذا شفت فرصة حلوة 👑\n\nمحبي يقرا كل شي بعدين ❤️")
-                else: send_to_all("تصبحون على خير يا عائلتي 👑\nباجر يوم جديد وصفقة جديدة ❤️")
+                else: send_to_all("تصبحون على خير يا عائلة 👑\nباجر يوم جديد وصفقة جديدة ❤️")
                 sent_today.add(f"{now.date()}-2330")
             if now.minute in [0, 30] and f"{now.date()}-{now.hour}-{now.minute}-smart" not in sent_today:
                 check_gold_smart()
