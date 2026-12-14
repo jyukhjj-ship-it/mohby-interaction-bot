@@ -70,8 +70,10 @@ def is_us_summer(d):
     first_sun_nov = nov1 + timedelta(days=(6 - nov1.weekday()) % 7)
     return second_sun_mar <= d < first_sun_nov
 def get_makkah_offset(d):
-    if is_us_summer(d): return 8
-    else: return 9
+    # الشتاء: مكة +3 - امريكا -5 = 8
+    # الصيف: مكة +3 - امريكا -4 = 7
+    if is_us_summer(d): return 7
+    else: return 8
 def to_makkah(d, t_us):
     offset = get_makkah_offset(d)
     return datetime.combine(d, t_us.time()) + timedelta(hours=offset)
@@ -160,19 +162,20 @@ def get_weekly_news():
                 except: continue
                 t_us = datetime.strptime(e.findtext("time"), "%I:%M%p")
                 dt_makkah = to_makkah(d, t_us)
-                day = days_ar.get(d.strftime("%A"), d.strftime("%A"))
-                date_str = f"{day} {d.day} {months_ar[d.month]}"
+                d_makkah = dt_makkah.date()
+                day = days_ar.get(d_makkah.strftime("%A"), d_makkah.strftime("%A"))
+                date_str = f"{day} {d_makkah.day} {months_ar[d_makkah.month]}"
                 h = dt_makkah.hour
                 period = "صباحا" if h < 12 else "عصرا" if h < 15 else "مساء"
                 time_str = dt_makkah.strftime("%I:%M") + f" {period}"
                 title = translate_news(e.findtext("title"))
                 stars = "⭐⭐⭐" if e.findtext("impact") == "High" else "⭐⭐"
-                item = (date_str, title, time_str, stars, str(d), title)
+                item = (date_str, title, time_str, stars, str(dt_makkah), title)
                 if item not in all_out:
                     all_out.append(item)
         except: pass
     all_out.sort(key=lambda x: x[4])
-    out = [(a,b,c,d) for a,b,c,d,e,f in all_out[:20]]
+    out = [(a,b,c,d) for a,b,c,d,e,f in all_out[:30]]
     return out
 def send_weekly_report_to(chat_id):
     news = get_weekly_news()
@@ -187,19 +190,25 @@ def send_weekly_report_to(chat_id):
             requests.post(f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage", json={"chat_id": chat_id, "text": txt}, timeout=10)
         except: pass
         return
-    grouped = {}
-    for date_str, title, time_str, stars in news:
-        if date_str not in grouped: grouped[date_str] = []
-        grouped[date_str].append((title, time_str, stars))
-    lines = []
-    for date_str, items in grouped.items():
-        lines.append(f"📅 {date_str}")
-        for title, time_str, stars in items:
-            lines.append(f"{stars} | {time_str}")
-            lines.append(f"{title}")
-            lines.append("")
-    body = "\n".join(lines)
-    txt = "عائلة محبي - التقرير الأسبوعي الملكي\nأهم أخبار الفوركس لهذا الأسبوع\nبتوقيت مكة المكرمة\n----------------\n" + body + "----------------\nلا تدخل وقت الخبر\nانتظر السوق يهدى، بعدين حلل وادخل نظيف\nانت بعائلة محبي، انت بأمان\nعائلتك معك، محبي معك\n@Lovers6777\n" + CHANNEL_LINK
+    # نفصل القوي عن الوسط عشان يطلع نظيف
+    strong = [x for x in news if x[3] == "⭐⭐⭐"]
+    medium = [x for x in news if x[3] == "⭐⭐"]
+    def build_grouped(items):
+        grouped = {}
+        for date_str, title, time_str, stars in items:
+            if date_str not in grouped: grouped[date_str] = []
+            grouped[date_str].append((title, time_str, stars))
+        lines = []
+        for date_str, lst in grouped.items():
+            lines.append(f"📅 {date_str}")
+            for title, time_str, stars in lst:
+                lines.append(f"{stars} | {time_str}")
+                lines.append(f"{title}")
+                lines.append("")
+        return "\n".join(lines)
+    strong_txt = build_grouped(strong) if strong else "ما فيه اخبار قوية هالاسبوع\n"
+    medium_txt = build_grouped(medium) if medium else "ما فيه اخبار وسط هالاسبوع\n"
+    txt = "عائلة محبي - التقرير الأسبوعي الملكي\nأهم أخبار الفوركس لهذا الأسبوع\nبتوقيت مكة المكرمة\n----------------\n" + "🔴 اخبار قوية - لا تدخل وقتها\n" + strong_txt + "\n----------------\n" + "🟡 اخبار وسط - انتبه لها، حركة خفيفة\n" + medium_txt + "\n----------------\nلا تدخل وقت الخبر القوي\nانتظر السوق يهدى، بعدين حلل وادخل نظيف\nالوسط يأثر بس خفيف، تداول بحذر\nانت بعائلة محبي، انت بأمان\nعائلتك معك، محبي معك\n@Lovers6777\n" + CHANNEL_LINK
     try:
         requests.post(f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage", json={"chat_id": chat_id, "text": txt}, timeout=10)
     except: pass
@@ -219,9 +228,9 @@ def send_daily_report_to(chat_id):
             if e.findtext("country") not in ["USD","GBP","EUR"]: continue
             if e.findtext("impact") not in ["High","Medium"]: continue
             d = datetime.strptime(e.findtext("date"), "%m-%d-%Y").date()
-            if d != now.date(): continue
             t_us = datetime.strptime(e.findtext("time"), "%I:%M%p")
             dt_makkah = to_makkah(d, t_us)
+            if dt_makkah.date() != now.date(): continue
             h = dt_makkah.hour
             period = "صباحا" if h < 12 else "عصرا" if h < 15 else "مساء"
             time_str = dt_makkah.strftime("%I:%M") + f" {period}"
@@ -243,7 +252,7 @@ def send_daily_report_to(chat_id):
             lines.append(f"{title}")
             lines.append("")
         body = "\n".join(lines)
-        txt = f"عائلة محبي - التقرير اليومي\n\n{date_str}\nبتوقيت مكة\n----------------\n\n{body}----------------\n\nلا تدخل وقت الخبر\nانتظر السوق يهدى، بعدين حلل وادخل نظيف\n\nانت بعائلة محبي، انت بامان\n@Lovers6777"
+        txt = f"عائلة محبي - التقرير اليومي\n\n{date_str}\nبتوقيت مكة\n----------------\n\n{body}----------------\n\nلا تدخل وقت الخبر القوي\nانتظر السوق يهدى، بعدين حلل وادخل نظيف\nالوسط انتبه له، حركته خفيفة\n\nانت بعائلة محبي، انت بامان\n@Lovers6777"
         requests.post(f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage", json={"chat_id": chat_id, "text": txt}, timeout=10)
     except Exception as e:
         print(f"daily error: {e}")
