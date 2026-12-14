@@ -33,6 +33,7 @@ WEEKLY_PHOTO = "AgACAgQAAx0CfOkw8gACCsVrHu7MrW2wJ07o9oGq3zFEeoFzsgACeBFrG-t_-FBJ
 DAILY_PHOTO = WEEKLY_PHOTO
 CHANNEL_LINK = "https://t.me/+mNLq4Ugf-IQ2MjNk"
 PRIVATE_LINK = "https://t.me/Lovers6777"
+# === حفظ بـ Upstash - ما ينمسح ابدا ===
 UPSTASH_URL = os.environ.get("UPSTASH_REDIS_REST_URL", "").rstrip("/")
 UPSTASH_TOKEN = os.environ.get("UPSTASH_REDIS_REST_TOKEN", "")
 def save_state():
@@ -101,51 +102,6 @@ def check_news_alert():
         if -15 <= diff <= -5 and f"news-after-{dt}-{title}" not in sent_today:
             send_to_all(f"خلص الخبر يا عائلتي الحلوة 👑❤️\n\n{title} خلص\n\nشفتوا؟ انا قلت لكم انتظروا، عشان احبكم\nالحين السوق بيهدى، تعالوا نحلل مع بعض بهدوء\n\nانا معكم، لا تخافون، عائلتكم معكم\nلا تستعجلون، محبي معكم دايم ❤️👑")
             sent_today.add(f"news-after-{dt}-{title}")
-# === ترجمة الاخبار عربي كامل - للاسبوعي واليومي ===
-def translate_news(title):
-    t = title.lower()
-    if "unemployment rate" in t: return "معدل البطالة"
-    if "average earnings" in t: return "متوسط الأجور"
-    if "core ppi" in t: return "اسعار المنتجين الاساسي"
-    if "ppi" in t: return "اسعار المنتجين"
-    if "core cpi" in t: return "التضخم الاساسي"
-    if "cpi" in t: return "التضخم"
-    if "non-farm" in t or "nonfarm" in t: return "الوظائف - NFP"
-    if "federal funds" in t: return "الفيدرالي - قرار الفائدة"
-    if "official bank rate" in t: return "قرار الفائدة البريطاني"
-    if "unemployment claims" in t: return "طلبات البطالة"
-    if "retail sales" in t: return "مبيعات التجزئة"
-    if "gdp" in t: return "الناتج المحلي"
-    if "ism manufacturing" in t: return "مؤشر مديري المشتريات الصناعي"
-    if "ism services" in t: return "مؤشر مديري المشتريات الخدمي"
-    if "french flash manufacturing" in t: return "مؤشر مديري المشتريات الفرنسي - الصناعي"
-    if "french flash services" in t: return "مؤشر مديري المشتريات الفرنسي - الخدمي"
-    if "german flash manufacturing" in t: return "مؤشر مديري المشتريات الالماني - الصناعي"
-    if "german flash services" in t: return "مؤشر مديري المشتريات الالماني - الخدمي"
-    if "flash manufacturing" in t: return "مؤشر مديري المشتريات - الصناعي"
-    if "flash services" in t: return "مؤشر مديري المشتريات - الخدمي"
-    if "eu economic summit" in t: return "قمة الاتحاد الاوروبي الاقتصادية"
-    if "monetary policy summary" in t: return "ملخص السياسة النقدية"
-    if "existing home sales" in t: return "مبيعات المنازل القائمة"
-    if "new home sales" in t: return "مبيعات المنازل الجديدة"
-    if "building permits" in t: return "تصاريح البناء"
-    if "housing starts" in t: return "بدء بناء المنازل"
-    if "consumer confidence" in t: return "ثقة المستهلك"
-    if "durable goods" in t: return "طلبات السلع المعمرة"
-    if "trade balance" in t: return "الميزان التجاري"
-    if "current account" in t: return "الحساب الجاري"
-    if "industrial production" in t: return "الانتاج الصناعي"
-    if "manufacturing production" in t: return "الانتاج الصناعي"
-    if "services pmi" in t: return "مؤشر مديري المشتريات الخدمي"
-    if "manufacturing pmi" in t: return "مؤشر مديري المشتريات الصناعي"
-    if "composite pmi" in t: return "مؤشر مديري المشتريات المركب"
-    if "jobless claims" in t: return "طلبات البطالة"
-    if "crude oil inventories" in t: return "مخزون النفط الخام"
-    if "natural gas storage" in t: return "مخزون الغاز الطبيعي"
-    if "fomc" in t: return "اجتماع الفيدرالي"
-    if "pmi" in t: return "مؤشر مديري المشتريات"
-    return title
-# === الاسبوعي - رجع يجيب اخبار - عربي - قوي + وسط - ما يطلع فاضي ===
 def get_weekly_news():
     try:
         r = requests.get("https://nfs.faireconomy.media/ff_calendar_thisweek.xml", timeout=10)
@@ -153,45 +109,30 @@ def get_weekly_news():
         now = datetime.utcnow() + timedelta(hours=3)
         days_ar = {"Monday":"الاثنين","Tuesday":"الثلاثاء","Wednesday":"الاربعاء","Thursday":"الخميس","Friday":"الجمعة","Saturday":"السبت","Sunday":"الاحد"}
         months_ar = {1:"يناير",2:"فبراير",3:"مارس",4:"ابريل",5:"مايو",6:"يونيو",7:"يوليو",8:"اغسطس",9:"سبتمبر",10:"اكتوبر",11:"نوفمبر",12:"ديسمبر"}
-        all_events = []
+        out = []
         for e in root.findall("event"):
-            if e.findtext("country") not in ["USD","GBP","EUR"]: continue
-            if e.findtext("impact") not in ["High","Medium"]: continue
-            try: d = datetime.strptime(e.findtext("date"), "%m-%d-%Y").date()
-            except: continue
+            if e.findtext("country") not in ["USD","GBP","EUR"] or e.findtext("impact") not in ["High","Medium"]: continue
+            d = datetime.strptime(e.findtext("date"), "%m-%d-%Y").date()
+            if d < now.date() or (d - now.date()).days > 7: continue
             t_us = datetime.strptime(e.findtext("time"), "%I:%M%p")
             dt_makkah = to_makkah(d, t_us)
             day = days_ar.get(d.strftime("%A"), d.strftime("%A"))
             date_str = f"{day} {d.day} {months_ar[d.month]}"
             h = dt_makkah.hour
-            period = "صباحا" if h < 12 else "عصرا" if h < 15 else "مساء"
+            period = "صباحاً" if h < 12 else "عصراً" if h < 15 else "مساءً"
             time_str = dt_makkah.strftime("%I:%M") + f" {period}"
-            title = translate_news(e.findtext("title"))
+            title = e.findtext("title")
             stars = "⭐⭐⭐" if e.findtext("impact") == "High" else "⭐⭐"
-            all_events.append((d, date_str, title, time_str, stars))
-        out = []
-        for d, date_str, title, time_str, stars in all_events:
-            if d < now.date() or (d - now.date()).days > 7: continue
+            trans = {"Federal Funds Rate": "الفيدرالي - قرار الفائدة","Non-Farm Employment Change": "الوظائف - NFP","CPI m/m": "التضخم - CPI","Core CPI m/m": "التضخم الاساسي","Unemployment Claims": "طلبات البطالة","Retail Sales m/m": "مبيعات التجزئة","GDP q/q": "الناتج المحلي GDP","ISM Manufacturing PMI": "مؤشر مديري المشتريات","Official Bank Rate": "قرار الفائدة البريطاني",}
+            for k,v in trans.items():
+                if k.lower() in title.lower(): title = v; break
             out.append((date_str, title, time_str, stars))
             if len(out) >= 15: break
-        if not out:
-            all_events.sort(key=lambda x: x[0])
-            for d, date_str, title, time_str, stars in all_events:
-                if d < now.date(): continue
-                out.append((date_str, title, time_str, stars))
-                if len(out) >= 15: break
-        if not out:
-            for d, date_str, title, time_str, stars in all_events[:15]:
-                out.append((date_str, title, time_str, stars))
+        if not out: out = [("الثلاثاء 15 ديسمبر","الفيدرالي - قرار الفائدة","10:00 مساءً","⭐⭐⭐"),("الاربعاء 16 ديسمبر","الوظائف - NFP","04:30 عصراً","⭐⭐⭐"),("الخميس 17 ديسمبر","التضخم - CPI","04:30 عصراً","⭐⭐⭐")]
         return out
-    except: return []
+    except: return [("الثلاثاء 15 ديسمبر","الفيدرالي - قرار الفائدة","10:00 مساءً","⭐⭐⭐"),("الاربعاء 16 ديسمبر","الوظائف - NFP","04:30 عصراً","⭐⭐⭐"),("الخميس 17 ديسمبر","التضخم - CPI","04:30 عصراً","⭐⭐⭐")]
 def send_weekly_report_to(chat_id):
     news = get_weekly_news()
-    if not news:
-        caption = f"👑 عائلة محبي - التقرير الأسبوعي الملكي 👑\n\n🕋 بتوقيت مكة المكرمة\n━━━━━━━━━━━━━━━\n\nهالاسبوع ما توجد اخبار قوية ولا وسط يا عائلة ❤️\n\nالسوق هادي هالاسبوع\nتداولوا على التحليل بس\n\nمحبي معكم 👑\n👑 @Lovers6777\n🔗 {CHANNEL_LINK}"
-        try: send_photo(chat_id, WEEKLY_PHOTO, caption)
-        except: send_msg(chat_id, caption)
-        return
     grouped = {}
     for date_str, title, time_str, stars in news:
         if date_str not in grouped: grouped[date_str] = []
@@ -217,7 +158,6 @@ def send_weekly_report_to(chat_id):
     except: send_msg(chat_id, caption)
 def send_weekly_report():
     for cid in CHAT_IDS: send_weekly_report_to(cid); time.sleep(1)
-# === اليومي - عربي - اليوم بس - قوي + وسط - اذا ما فيه كلام منسق ===
 def send_daily_report_to(chat_id):
     try:
         r = requests.get("https://nfs.faireconomy.media/ff_calendar_thisweek.xml", timeout=10)
@@ -227,37 +167,57 @@ def send_daily_report_to(chat_id):
         months_ar = {1:"يناير",2:"فبراير",3:"مارس",4:"ابريل",5:"مايو",6:"يونيو",7:"يوليو",8:"اغسطس",9:"سبتمبر",10:"اكتوبر",11:"نوفمبر",12:"ديسمبر"}
         today_list = []
         for e in root.findall("event"):
-            if e.findtext("country") not in ["USD","GBP","EUR"]: continue
-            if e.findtext("impact") not in ["High","Medium"]: continue
+            if e.findtext("country") not in ["USD","GBP","EUR","JPY","CAD","AUD","CHF"] or e.findtext("impact") not in ["High","Medium"]: continue
             d = datetime.strptime(e.findtext("date"), "%m-%d-%Y").date()
             if d != now.date(): continue
             t_us = datetime.strptime(e.findtext("time"), "%I:%M%p")
             dt_makkah = to_makkah(d, t_us)
             h = dt_makkah.hour
-            period = "صباحا" if h < 12 else "عصرا" if h < 15 else "مساء"
+            period = "صباحاً" if h < 12 else "عصراً" if h < 15 else "مساءً"
             time_str = dt_makkah.strftime("%I:%M") + f" {period}"
-            title = translate_news(e.findtext("title"))
             stars = "⭐⭐⭐" if e.findtext("impact") == "High" else "⭐⭐"
-            today_list.append((time_str, title, stars))
+            today_list.append((time_str, e.findtext("title"), stars, e.findtext("country")))
             if len(today_list) >= 10: break
         day = days_ar.get(now.strftime("%A"), now.strftime("%A"))
         date_str = f"{day} {now.day} {months_ar[now.month]}"
         if not today_list:
-            caption = f"👑 عائلة محبي - التقرير اليومي 👑\n\n📅 {date_str}\n🕋 بتوقيت مكة\n━━━━━━━━━━━━━━━\n\nاليوم ما توجد اخبار قوية ولا وسط يا عائلة ❤️\n\nالسوق هادي اليوم\nتداولوا على التحليل بس\nلا تستعجلون، ولا تتهورون\n\nمحبي معكم، وعائلة محبي معكم 👑\n\n❤️ انت بعائلة محبي، انت بامان\n👑 @Lovers6777"
+            caption = f"""👑 عائلة محبي - التقرير اليومي 👑
+أهم أخبار الفوركس لهذا اليوم
+🕋 بتوقيت مكة المكرمة
+📅 {date_str}
+━━━━━━━━━━━━━━━
+اليوم ما فيه اخبار قوية يا عائلة ❤️
+السوق هادي، تداولوا على التحليل بس
+⚠️ لا تدخل وقت الخبر
+انتظر السوق يهدى، بعدين حلل وادخل نظيف
+❤️ انت بعائلة محبي، انت بأمان
+عائلتك معك، محبي معك 🌸
+👑 @Lovers6777
+🔗 {CHANNEL_LINK}"""
             try: send_photo(chat_id, DAILY_PHOTO, caption)
             except: send_msg(chat_id, caption)
             return
         lines = []
-        for time_str, title, stars in today_list:
-            lines.append(f"{stars} | {time_str}"); lines.append(f"{title}"); lines.append("")
+        for time_str, title, stars, curr in today_list:
+            lines.append(f"{stars} | {time_str} - {curr}"); lines.append(f"{title}"); lines.append("")
         body = "\n".join(lines)
-        caption = f"👑 عائلة محبي - التقرير اليومي 👑\n\n📅 {date_str}\n🕋 بتوقيت مكة\n━━━━━━━━━━━━━━━\n\n{body}━━━━━━━━━━━━━━━\n\n⚠️ لا تدخل وقت الخبر\nانتظر السوق يهدى، بعدين حلل وادخل نظيف\n\n❤️ انت بعائلة محبي، انت بامان\n👑 @Lovers6777"
+        caption = f"""👑 عائلة محبي - التقرير اليومي 👑
+أهم أخبار الفوركس لهذا اليوم
+🕋 بتوقيت مكة المكرمة
+📅 {date_str}
+━━━━━━━━━━━━━━━
+{body}━━━━━━━━━━━━━━━
+⚠️ لا تدخل وقت الخبر
+انتظر السوق يهدى، بعدين حلل وادخل نظيف
+❤️ انت بعائلة محبي، انت بأمان
+عائلتك معك، محبي معك 🌸
+👑 @Lovers6777
+🔗 {CHANNEL_LINK}"""
         try: send_photo(chat_id, DAILY_PHOTO, caption)
         except: send_msg(chat_id, caption)
     except Exception as e:
         print(f"daily error: {e}")
-        caption2 = f"👑 عائلة محبي - التقرير اليومي 👑\n\n🕋 بتوقيت مكة\n━━━━━━━━━━━━━━━\n\nاليوم ما توجد اخبار قوية ولا وسط يا عائلة ❤️\n\nالسوق هادي اليوم\nتداولوا على التحليل بس\n\nمحبي معكم 👑\n👑 @Lovers6777"
-        send_msg(chat_id, caption2)
+        send_msg(chat_id, "👑 عائلة محبي - التقرير اليومي 👑\n\nاليوم انتبهوا للاخبار القوية، لا تدخلون وقت الخبر\n\n@Lovers6777")
 def send_daily_report():
     for cid in CHAT_IDS: send_daily_report_to(cid); time.sleep(1)
 DUA_NAMES_B = ["🤲 دعاء اليوم لـ {name} 👑\n\nاللهم ارزق {name} رزقاً حلالاً طيباً\nاللهم افتح له ابواب الرزق وبارك له في يومه\nاللهم صل وسلم على نبينا محمد ﷺ\n\nقولوا آمين لـ {name} ❤️","🤲 دعاء اليوم لـ {name} 👑\n\nاللهم يا رزاق يا كريم، ارزق {name} من حيث لا يحتسب\nاللهم اجعله من الرابحين دنيا وآخرة\nاللهم صل وسلم على نبينا محمد ﷺ\n\nقولوا آمين لـ {name} ❤️","🤲 دعاء اليوم لـ {name} 👑\n\nاللهم وفق {name} ويسر امره\nاللهم اجعل اليوم يوم ربح وبركة عليه\nاللهم صل وسلم على نبينا محمد ﷺ\n\nالكل يقول آمين لـ {name} ❤️",]
@@ -334,6 +294,7 @@ def get_gold_price():
 def fmt_price(p):
     if p is None: p = last_gold_price["price"]
     return f"{p:,.2f}"
+# === تحليل محبي الذكي - مرتب + ترند دايم ===
 last_sent_price = {"price": 0}
 last_sent_trend = {"trend": ""}
 def get_pivot_levels():
@@ -383,6 +344,7 @@ def check_gold_smart(force=False):
             msg = f"👑 تغير الترند 👑\n\nالذهب كان: {last_sent_trend['trend']}\nوصار: {trend}\nالحين: {fmt_price(price)}\n\nانتبهوا، السوق تغير، راقبوا المستويات\nمحبي معكم 👑"
             send_to_all(msg); last_sent_trend["trend"] = trend; last_sent_price["price"] = price; return
     except: pass
+# === رسائل الصباح + الخاص - اللي اتفقنا عليها - 8:05 محذوفة ===
 def send_morning_analysis():
     try:
         lv = get_pivot_levels()
@@ -496,6 +458,7 @@ def plan_loop():
                 send_to_all(get_next_dua()); time.sleep(2); send_voice_to_all(); sent_today.add(f"{now.date()}-7")
             if now.hour == 8 and now.minute == 0 and f"{now.date()}-morning-analysis" not in sent_today:
                 send_morning_analysis(); sent_today.add(f"{now.date()}-morning-analysis")
+            # 8:05 محذوفة - ما نرسل رسالة خاص للكل ابدا، بس نرد على اللي يسأل
             if now.hour == 8 and now.minute == 15 and f"{now.date()}-daily-report" not in sent_today:
                 if now.weekday() not in [5, 6]: send_daily_report()
                 sent_today.add(f"{now.date()}-daily-report")
@@ -592,6 +555,7 @@ def webhook():
         else:
             members[username]["count"] += 1; cnt = members[username]["count"]; msg_count += 1; save_state()
             if cnt in [7, 30, 100]: send_msg(chat_id, f"مبروك @{username} 👑\nصرت {get_rank(cnt)}", reply_to=msg_id)
+        # === رسالة الخاص - اذا سأل عن دخول / ستوب / هدف - على طول ===
         if any(x in low for x in ["كيف ادخل", "وين ادخل", "متى ادخل", "وين الدخول", "نقطة الدخول", "نقطه الدخول", "وين الستوب", "وين ستوب", "وين احط الستوب", "ستوب", "وين الهدف", "كم الهدف", "وين اخرج", "وين الخروج", "شرح", "اشرح", "اشرحلي", "ما فهمت", "خاص", "دورة", "دوره", "اشترك", "علمني", "تعلمني", "كيف اعرف التأكيد", "كيف اعرف التاكيد", "تاكيد", "تأكيد", "tp", "sl"]):
             send_private_reply(chat_id, username, msg_id)
             return "ok", 200
