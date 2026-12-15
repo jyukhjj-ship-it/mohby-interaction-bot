@@ -227,7 +227,7 @@ def get_today_news():
     now = datetime.utcnow() + timedelta(hours=3)
     out = []
     for x in get_all_news():
-        if x["stars"] != "⭐⭐⭐": continue
+        if x["stars"] not in ["⭐⭐⭐", "⭐⭐"]: continue
         if x["dt"].date() != now.date(): continue
         out.append((x["dt"], x["title"]))
     return out
