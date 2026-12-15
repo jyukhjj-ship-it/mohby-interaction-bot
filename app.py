@@ -589,12 +589,12 @@ def plan_loop():
                 send_to_all(get_next_salawat()); sent_today.add(f"{now.date()}-21")
             if now.weekday() == 6 and now.hour == 21 and now.minute == 35 and f"{now.date()}-weekly" not in sent_today:
                 send_weekly_report(); sent_today.add(f"{now.date()}-weekly")
-            if now.hour == 22 and now.minute == 59 and f"{now.date()}-gold-pred-alert" not in sent_today:
+            if now.hour == 0 and now.minute == 1 and f"{now.date()}-gold-pred-alert" not in sent_today:
                 wd = now.weekday()
-                if wd in [6,0,1,2,3]: send_to_all("<b>@الكل</b>\n\nتجهزوا يا عائلة 👑🔥\n\nبعد دقيقة بس، مسابقة توقع الافتتاح\n\nاللي يتوقع صح، ياخذ نقطة ويصير بطل الاسبوع\n\nجهزوا نفسكم، الكل يشارك ❤️\n\nمحبي معكم 👑"); sent_today.add(f"{now.date()}-gold-pred-alert")
-            if now.hour == 23 and now.minute == 0 and f"{now.date()}-gold-pred" not in sent_today:
+                if wd in [0,1,2,3,4]: send_to_all("<b>@الكل</b>\n\nتجهزوا يا عائلة 👑🔥\n\nبعد دقيقة بس، مسابقة توقع الافتتاح\n\nاللي يتوقع صح، ياخذ نقطة ويصير بطل الاسبوع\n\nجهزوا نفسكم، الكل يشارك ❤️\n\nمحبي معكم 👑"); sent_today.add(f"{now.date()}-gold-pred-alert")
+            if now.hour == 0 and now.minute == 2 and f"{now.date()}-gold-pred" not in sent_today:
                 wd = now.weekday()
-                if wd in [6,0,1,2,3]:
+                if wd in [0,1,2,3,4]:
                     for cid in CHAT_IDS: send_gold_prediction(cid)
                     sent_today.add(f"{now.date()}-gold-pred")
             is_result_time = (now.hour == 2 and now.minute == 1)
