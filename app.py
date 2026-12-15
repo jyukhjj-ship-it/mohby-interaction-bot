@@ -229,7 +229,7 @@ def get_today_news():
     for x in get_all_news():
         if x["stars"] not in ["⭐⭐⭐", "⭐⭐"]: continue
         if x["dt"].date() != now.date(): continue
-        out.append((x["dt"], x["title"]))
+        out.append((x["dt"], x["title"], x["stars"]))
     return out
 def build_news_text(items):
     grouped = {}
@@ -255,7 +255,7 @@ def build_news_text(items):
 def is_news_soon():
     news = get_today_news()
     now = datetime.utcnow() + timedelta(hours=3)
-    for dt, title in news:
+    for dt, title, stars in news:
         diff = (dt - now).total_seconds() / 60
         if -20 <= diff <= 60:
             return True
@@ -264,18 +264,19 @@ def check_news_alert():
     news = get_today_news()
     now = datetime.utcnow() + timedelta(hours=3)
     seen_titles = set()
-    for dt, title in news:
+    for dt, title, stars in news:
         title_key = f"{now.date()}-{title}"
         if title_key in seen_titles:
             continue
         seen_titles.add(title_key)
         diff = (dt - now).total_seconds() / 60
+        label = "قوي" if stars == "⭐⭐⭐" else "وسط"
         if 25 <= diff <= 35 and f"news-{now.date()}-{title}" not in sent_today:
             sent_today.add(f"news-{now.date()}-{title}")
-            send_to_all(f"حبيبي يا عائلة، اسمعوني زين 👑❤️\n\nباقي نص ساعة بس على خبر قوي\n\nالخبر: {title}\nالوقت: اليوم الساعة {dt.strftime('%I:%M %p')}\n\nانا اقولكم هالكلام لاني احبكم واخاف عليكم والله\nلا تدخلون الحين، لا تتهورون\nانتظروا، انا معكم، انا جنبكم\n\nاللي يحبني يسمع كلامي، لا تدخل قبل الخبر\nفلوسك غالية علي، وانت اغلى من الفلوس عندي ❤️\n\nخلكم معي، وبعد الخبر بندخل نظيف مع بعض 👑")
+            send_to_all(f"حبيبي يا عائلة، اسمعوني زين 👑❤️\n\nباقي نص ساعة بس على خبر {label}\n\n{stars} | الخبر: {title}\nالوقت: اليوم الساعة {dt.strftime('%I:%M %p')}\n\nانا اقولكم هالكلام لاني احبكم واخاف عليكم والله\nلا تدخلون الحين، لا تتهورون\nانتظروا، انا معكم، انا جنبكم\n\nاللي يحبني يسمع كلامي، لا تدخل قبل الخبر\nفلوسك غالية علي، وانت اغلى من الفلوس عندي ❤️\n\nخلكم معي، وبعد الخبر بندخل نظيف مع بعض 👑")
         if -15 <= diff <= -5 and f"news-after-{now.date()}-{title}" not in sent_today:
             sent_today.add(f"news-after-{now.date()}-{title}")
-            send_to_all(f"خلص الخبر يا عائلتي الحلوة 👑❤️\n\n{title} خلص\n\nشفتوا؟ انا قلت لكم انتظروا، عشان احبكم\nالحين السوق بيهدى، تعالوا نحلل مع بعض بهدوء\n\nانا معكم، لا تخافون، عائلتكم معكم\nلا تستعجلون، محبي معكم دايم ❤️👑")
+            send_to_all(f"خلص الخبر يا عائلتي الحلوة 👑❤️\n\n{stars} | {title} خلص\n\nشفتوا؟ انا قلت لكم انتظروا، عشان احبكم\nالحين السوق بيهدى، تعالوا نحلل مع بعض بهدوء\n\nانا معكم، لا تخافون، عائلتكم معكم\nلا تستعجلون، محبي معكم دايم ❤️👑")
 def send_weekly_report_to(chat_id):
     all_n = get_all_news()
     try: requests.post(f"https://api.telegram.org/bot{BOT_TOKEN}/sendPhoto", json={"chat_id": chat_id, "photo": WEEKLY_PHOTO, "caption": "📊 التقرير الأسبوعي الملكي\nبتوقيت مكة"}, timeout=15)
