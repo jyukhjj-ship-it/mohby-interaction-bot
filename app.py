@@ -123,8 +123,6 @@ def translate_news(title, country=""):
     return f"{base}{suffix}"
 _ff_cache = {"time": None, "raw": []}
 def parse_ff_datetime(e):
-    # كل اوقات ForexFactory UTC -> مكة +3 بس
-    # 1 - datetimeUtc اولوية
     for key in ["datetimeUtc", "datetime", "dateTime", "date", "dateUtc"]:
         v = e.get(key)
         if not v: continue
@@ -135,7 +133,6 @@ def parse_ff_datetime(e):
             if dt_raw.tzinfo is None: dt_raw = dt_raw.replace(tzinfo=timezone.utc)
             return dt_raw.astimezone(MAKKAH_TZ).replace(tzinfo=None)
         except: continue
-    # 2 - dateUtc + timeUtc
     du = e.get("dateUtc"); tu = e.get("timeUtc")
     if du and tu:
         try:
@@ -145,7 +142,6 @@ def parse_ff_datetime(e):
             dt_utc = datetime.combine(d, datetime.min.time().replace(hour=hh, minute=mm)).replace(tzinfo=timezone.utc)
             return dt_utc.astimezone(MAKKAH_TZ).replace(tzinfo=None)
         except: pass
-    # 3 - date + time منفصلين، الوقت UTC
     d_raw = e.get("date")
     t_raw = e.get("time") or e.get("timeUtc") or ""
     if d_raw and t_raw:
@@ -155,7 +151,6 @@ def parse_ff_datetime(e):
             ts = str(t_raw).strip()
             if "am" in ts.lower() or "pm" in ts.lower():
                 tt = datetime.strptime(ts.lower(), "%I:%M%p").time() if ":" in ts else datetime.strptime(ts.lower(), "%I%p").time()
-                # FIX: كان ET_TZ (-5) وصار UTC
                 dt_utc = datetime.combine(d, tt).replace(tzinfo=timezone.utc)
                 return dt_utc.astimezone(MAKKAH_TZ).replace(tzinfo=None)
             else:
@@ -187,7 +182,6 @@ def get_all_news():
                             t_us = parse_event_time(ev.findtext("time"))
                             if t_us is None: continue
                             d = datetime.strptime(ev.findtext("date"), "%m-%d-%Y").date()
-                            # FIX: كان ET_TZ (-5) وصار UTC
                             dt_makkah = datetime.combine(d, t_us.time()).replace(tzinfo=timezone.utc).astimezone(MAKKAH_TZ).replace(tzinfo=None)
                             raw_all.append({"country": ev.findtext("country"), "impact": ev.findtext("impact"), "title": ev.findtext("title"), "_dt_makkah": dt_makkah})
                         except: continue
@@ -215,7 +209,9 @@ def get_all_news():
                 if dt_makkah is None: continue
             d_makkah = dt_makkah.date()
             norm_title = " ".join(orig.lower().split())
-            key = (country, norm_title, str(dt_makkah))
+            # تعديل 1: ثبت الوقت على الدقيقة عشان الخبر المكرر ما يجي مرتين
+            dt_makkah = dt_makkah.replace(second=0, microsecond=0)
+            key = (country, norm_title, str(d_makkah), dt_makkah.strftime("%H:%M"))
             if key in seen: continue
             seen.add(key)
             day = days_ar.get(d_makkah.strftime("%A"), d_makkah.strftime("%A"))
@@ -261,14 +257,19 @@ def build_news_text(items):
 def check_news_alert():
     news = get_today_news()
     now = datetime.utcnow() + timedelta(hours=3)
+    seen_titles = set()
     for dt, title in news:
+        title_key = f"{now.date()}-{title}"
+        if title_key in seen_titles:
+            continue
+        seen_titles.add(title_key)
         diff = (dt - now).total_seconds() / 60
-        if 25 <= diff <= 35 and f"news-{dt}-{title}" not in sent_today:
+        if 25 <= diff <= 35 and f"news-{now.date()}-{title}" not in sent_today:
+            sent_today.add(f"news-{now.date()}-{title}")
             send_to_all(f"حبيبي يا عائلة، اسمعوني زين 👑❤️\n\nباقي نص ساعة بس على خبر قوي\n\nالخبر: {title}\nالوقت: اليوم الساعة {dt.strftime('%I:%M %p')}\n\nانا اقولكم هالكلام لاني احبكم واخاف عليكم والله\nلا تدخلون الحين، لا تتهورون\nانتظروا، انا معكم، انا جنبكم\n\nاللي يحبني يسمع كلامي، لا تدخل قبل الخبر\nفلوسك غالية علي، وانت اغلى من الفلوس عندي ❤️\n\nخلكم معي، وبعد الخبر بندخل نظيف مع بعض 👑")
-            sent_today.add(f"news-{dt}-{title}")
-        if -15 <= diff <= -5 and f"news-after-{dt}-{title}" not in sent_today:
+        if -15 <= diff <= -5 and f"news-after-{now.date()}-{title}" not in sent_today:
+            sent_today.add(f"news-after-{now.date()}-{title}")
             send_to_all(f"خلص الخبر يا عائلتي الحلوة 👑❤️\n\n{title} خلص\n\nشفتوا؟ انا قلت لكم انتظروا، عشان احبكم\nالحين السوق بيهدى، تعالوا نحلل مع بعض بهدوء\n\nانا معكم، لا تخافون، عائلتكم معكم\nلا تستعجلون، محبي معكم دايم ❤️👑")
-            sent_today.add(f"news-after-{dt}-{title}")
 def send_weekly_report_to(chat_id):
     all_n = get_all_news()
     try: requests.post(f"https://api.telegram.org/bot{BOT_TOKEN}/sendPhoto", json={"chat_id": chat_id, "photo": WEEKLY_PHOTO, "caption": "📊 التقرير الأسبوعي الملكي\nبتوقيت مكة"}, timeout=15)
@@ -550,7 +551,7 @@ def plan_loop():
                 send_to_all(get_next_azkar()); sent_today.add(f"{now.date()}-10")
             if now.hour == 13 and now.minute == 0 and f"{now.date()}-13" not in sent_today:
                 send_to_all(get_next_salawat()); sent_today.add(f"{now.date()}-13")
-            if now.hour == 16 and now.minute == 0 and f"{now.date()}-daily" not in sent_today:
+            if now.hour == 17 and now.minute == 0 and f"{now.date()}-daily" not in sent_today:
                 dq = get_daily_question()
                 for cid in CHAT_IDS: daily_active[cid] = dq
                 send_to_all(dq["q"] + "\n\nيلا يا عائلة، ابي اشوف اجوبتكم 🔥👑"); sent_today.add(f"{now.date()}-daily")
