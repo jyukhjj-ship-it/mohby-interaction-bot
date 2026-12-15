@@ -36,7 +36,6 @@ PRIVATE_LINK = "https://t.me/Lovers6777"
 UPSTASH_URL = os.environ.get("UPSTASH_REDIS_REST_URL", "").rstrip("/")
 UPSTASH_TOKEN = os.environ.get("UPSTASH_REDIS_REST_TOKEN", "")
 MAKKAH_TZ = timezone(timedelta(hours=3))
-# ملاحظة: كل اوقات ForexFactory هي UTC، لا تستخدم ET ابدا
 def save_state():
     if not UPSTASH_URL or not UPSTASH_TOKEN: return
     try:
@@ -209,7 +208,6 @@ def get_all_news():
                 if dt_makkah is None: continue
             d_makkah = dt_makkah.date()
             norm_title = " ".join(orig.lower().split())
-            # تعديل 1: ثبت الوقت على الدقيقة عشان الخبر المكرر ما يجي مرتين
             dt_makkah = dt_makkah.replace(second=0, microsecond=0)
             key = (country, norm_title, str(d_makkah), dt_makkah.strftime("%H:%M"))
             if key in seen: continue
@@ -254,6 +252,14 @@ def build_news_text(items):
             lines.append(f"{x['title']}")
             lines.append("")
     return "\n".join(lines) if lines else "ما فيه اخبار\n"
+def is_news_soon():
+    news = get_today_news()
+    now = datetime.utcnow() + timedelta(hours=3)
+    for dt, title in news:
+        diff = (dt - now).total_seconds() / 60
+        if -20 <= diff <= 60:
+            return True
+    return False
 def check_news_alert():
     news = get_today_news()
     now = datetime.utcnow() + timedelta(hours=3)
@@ -551,11 +557,11 @@ def plan_loop():
                 send_to_all(get_next_azkar()); sent_today.add(f"{now.date()}-10")
             if now.hour == 13 and now.minute == 0 and f"{now.date()}-13" not in sent_today:
                 send_to_all(get_next_salawat()); sent_today.add(f"{now.date()}-13")
-            if now.hour == 17 and now.minute == 0 and f"{now.date()}-daily" not in sent_today:
+            if now.hour == 17 and now.minute == 0 and f"{now.date()}-daily" not in sent_today and not is_news_soon():
                 dq = get_daily_question()
                 for cid in CHAT_IDS: daily_active[cid] = dq
                 send_to_all(dq["q"] + "\n\nيلا يا عائلة، ابي اشوف اجوبتكم 🔥👑"); sent_today.add(f"{now.date()}-daily")
-            if now.hour == 16 and now.minute == 30 and f"{now.date()}-game" not in sent_today:
+            if now.hour == 16 and now.minute == 30 and f"{now.date()}-game" not in sent_today and not is_news_soon():
                 pz = random.choice(PUZZLES)
                 for cid in CHAT_IDS: puzzle_active[cid] = pz
                 send_to_all(pz["q"] + "\n\nيلا يا عائلة، منو يعرف الجواب؟ 🔥"); sent_today.add(f"{now.date()}-game")
