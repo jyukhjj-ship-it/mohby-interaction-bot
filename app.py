@@ -192,34 +192,32 @@ def parse_ff_datetime(e):
     return None
 def get_all_news():
     global _ff_cache
-    try:
-        if _ff_cache["time"] and (datetime.now(timezone.utc) - _ff_cache["time"]).total_seconds() < 60 and _ff_cache["raw"]:
-            raw_all = _ff_cache["raw"]
-        else:
-            raw_all = []
-            for url in ["https://nfs.faireconomy.media/ff_calendar_thisweek.json", "https://nfs.faireconomy.media/ff_calendar_nextweek.json"]:
+    # كاش 10 ثواني فقط - عشان نتيجة الخبر توصل بنفس الدقيقة
+    if _ff_cache["time"] and (datetime.utcnow() - _ff_cache["time"]).total_seconds() < 10 and _ff_cache["raw"]:
+        raw_all = _ff_cache["raw"]
+    else:
+        raw_all = []
+        for url in ["https://nfs.faireconomy.media/ff_calendar_thisweek.json", "https://nfs.faireconomy.media/ff_calendar_nextweek.json"]:
+            try:
+                r = requests.get(url, timeout=10, headers={"User-Agent": "Mozilla/5.0"})
+                if r.status_code == 200 and isinstance(r.json(), list): raw_all.extend(r.json())
+            except: pass
+        if not raw_all:
+            for url in ["https://nfs.faireconomy.media/ff_calendar_thisweek.xml", "https://nfs.faireconomy.media/ff_calendar_nextweek.xml"]:
                 try:
                     r = requests.get(url, timeout=10, headers={"User-Agent": "Mozilla/5.0"})
-                    if r.status_code == 200 and isinstance(r.json(), list): raw_all.extend(r.json())
+                    if r.status_code != 200: continue
+                    root = ET.fromstring(r.content)
+                    for ev in root.findall("event"):
+                        try:
+                            t_us = parse_event_time(ev.findtext("time"))
+                            if t_us is None: continue
+                            d = datetime.strptime(ev.findtext("date"), "%m-%d-%Y").date()
+                            dt_makkah = datetime.combine(d, t_us.time()).replace(tzinfo=timezone.utc).astimezone(MAKKAH_TZ).replace(tzinfo=None)
+                            raw_all.append({"country": ev.findtext("country"), "impact": ev.findtext("impact"), "title": ev.findtext("title"), "_dt_makkah": dt_makkah, "actual": ev.findtext("actual"), "forecast": ev.findtext("forecast"), "previous": ev.findtext("previous")})
+                        except: continue
                 except: pass
-            if not raw_all:
-                for url in ["https://nfs.faireconomy.media/ff_calendar_thisweek.xml", "https://nfs.faireconomy.media/ff_calendar_nextweek.xml"]:
-                    try:
-                        r = requests.get(url, timeout=10, headers={"User-Agent": "Mozilla/5.0"})
-                        if r.status_code != 200: continue
-                        root = ET.fromstring(r.content)
-                        for ev in root.findall("event"):
-                            try:
-                                t_us = parse_event_time(ev.findtext("time"))
-                                if t_us is None: continue
-                                d = datetime.strptime(ev.findtext("date"), "%m-%d-%Y").date()
-                                dt_makkah = datetime.combine(d, t_us.time()).replace(tzinfo=timezone.utc).astimezone(MAKKAH_TZ).replace(tzinfo=None)
-                                raw_all.append({"country": ev.findtext("country"), "impact": ev.findtext("impact"), "title": ev.findtext("title"), "_dt_makkah": dt_makkah, "actual": ev.findtext("actual"), "forecast": ev.findtext("forecast"), "previous": ev.findtext("previous")})
-                            except: continue
-                    except: pass
-            if raw_all: _ff_cache = {"time": datetime.now(timezone.utc), "raw": raw_all}
-    except:
-        raw_all = _ff_cache.get("raw", [])
+        if raw_all: _ff_cache = {"time": datetime.utcnow(), "raw": raw_all}
     days_ar = {"Monday":"الاثنين","Tuesday":"الثلاثاء","Wednesday":"الاربعاء","Thursday":"الخميس","Friday":"الجمعة","Saturday":"السبت","Sunday":"الاحد"}
     months_ar = {1:"يناير",2:"فبراير",3:"مارس",4:"ابريل",5:"مايو",6:"يونيو",7:"يوليو",8:"اغسطس",9:"سبتمبر",10:"اكتوبر",11:"نوفمبر",12:"ديسمبر"}
     out = []
@@ -349,8 +347,7 @@ def send_daily_report_to(chat_id):
         requests.post(f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage", json={"chat_id": chat_id, "text": txt}, timeout=10)
     except Exception as e:
         print(f"daily error: {e}")
-        try: send_msg(chat_id, "عائلة محبي - التقرير اليومي\n\nاليوم ما توجد اخبار قوية ولا وسط يا عائلة\n\nالسوق هادي اليوم، حلل وتوكل على ربنا\nلا تستعجل، ولا تتهور\n\nمحبي معكم")
-        except: pass
+        send_msg(chat_id, "عائلة محبي - التقرير اليومي\n\nاليوم ما توجد اخبار قوية ولا وسط يا عائلة\n\nالسوق هادي اليوم، حلل وتوكل على ربنا\nلا تستعجل، ولا تتهور\n\nمحبي معكم")
 def send_daily_report():
     for cid in CHAT_IDS: send_daily_report_to(cid); time.sleep(1)
 DUA_NAMES_B = ["🤲 دعاء اليوم لـ {name} 👑\n\nاللهم ارزق {name} رزقاً حلالاً طيباً\nاللهم افتح له ابواب الرزق وبارك له في يومه\nاللهم صل وسلم على نبينا محمد ﷺ\n\nقولوا آمين لـ {name} ❤️","🤲 دعاء اليوم لـ {name} 👑\n\nاللهم يا رزاق يا كريم، ارزق {name} من حيث لا يحتسب\nاللهم اجعله من الرابحين دنيا وآخرة\nاللهم صل وسلم على نبينا محمد ﷺ\n\nقولوا آمين لـ {name} ❤️","🤲 دعاء اليوم لـ {name} 👑\n\nاللهم وفق {name} ويسر امره\nاللهم اجعل اليوم يوم ربح وبركة عليه\nاللهم صل وسلم على نبينا محمد ﷺ\n\nالكل يقول آمين لـ {name} ❤️",]
