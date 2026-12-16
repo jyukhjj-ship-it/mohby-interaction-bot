@@ -30,35 +30,13 @@ last_seen = {}
 missed_sent = set()
 last_gold_price = {"price": 4339.40}
 WEEKLY_PHOTO = "AgACAgQAAx0CfOkw8gACCsVrHu7MrW2wJ07o9oGq3zFEeoFzsgACeBFrG-t_-FBJKz6vYjWqLwEAAwIAA3kAAz0E"
-DAILY_PHOTO = WEEKLY_PHOTO
+DAILY_PHOTO = "حط_هنا_File_ID_صورة_اليومي"
 CHANNEL_LINK = "https://t.me/+mNLq4Ugf-IQ2MjNk"
 PRIVATE_LINK = "https://t.me/Lovers6777"
 UPSTASH_URL = os.environ.get("UPSTASH_REDIS_REST_URL", "").rstrip("/")
 UPSTASH_TOKEN = os.environ.get("UPSTASH_REDIS_REST_TOKEN", "")
 MAKKAH_TZ = timezone(timedelta(hours=3))
-DAYS_LIST = [
-    "الاثنين",
-    "الثلاثاء",
-    "الاربعاء",
-    "الخميس",
-    "الجمعة",
-    "السبت",
-    "الاحد"
-]
-MONTHS_LIST = [
-    "يناير",
-    "فبراير",
-    "مارس",
-    "ابريل",
-    "مايو",
-    "يونيو",
-    "يوليو",
-    "اغسطس",
-    "سبتمبر",
-    "اكتوبر",
-    "نوفمبر",
-    "ديسمبر"
-]
+# ملاحظة: كل اوقات ForexFactory هي UTC، لا تستخدم ET ابدا
 def save_state():
     if not UPSTASH_URL or not UPSTASH_TOKEN: return
     try:
@@ -143,38 +121,10 @@ def translate_news(title, country=""):
     elif "pmi" in t: base = "مؤشر مديري المشتريات"
     if country: return f"{country} - {base}{suffix}"
     return f"{base}{suffix}"
-def parse_num(v):
-    try:
-        s = str(v).strip().replace("%","").replace(",","").replace("K","").replace("M","")
-        if s == "" or s.lower() in ["-","n/a","na"]: return None
-        return float(s)
-    except: return None
-def get_news_result_text(title, actual, forecast, previous):
-    a = parse_num(actual); f = parse_num(forecast); p = parse_num(previous)
-    lines = []
-    if previous not in [None, ""]:
-        lines.append(f"السابق: {previous}")
-    if forecast not in [None, ""]:
-        lines.append(f"التقدير: {forecast}")
-    if actual not in [None, ""]:
-        lines.append(f"الحالي: {actual}")
-    if a is None or f is None:
-        return "\n".join(lines) if lines else ""
-    tl = (title or "").lower()
-    inverse = any(k in tl for k in ["unemployment", "jobless", "claims", "البطالة"])
-    diff = a - f
-    if abs(diff) < 0.0001:
-        res = "النتيجة: مثل التقدير ⚪\nيعني محايد للدولار"
-    else:
-        is_positive = (diff > 0) if not inverse else (diff < 0)
-        if is_positive:
-            res = "النتيجة: إيجابي للدولار 🟢\nيعني سلبي للذهب 🔴"
-        else:
-            res = "النتيجة: سلبي للدولار 🔴\nيعني إيجابي للذهب 🟢"
-    if lines:
-        return "\n".join(lines) + "\n\n" + res
-    return res
+_ff_cache = {"time": None, "raw": []}
 def parse_ff_datetime(e):
+    # كل اوقات ForexFactory UTC -> مكة +3 بس
+    # 1 - datetimeUtc اولوية
     for key in ["datetimeUtc", "datetime", "dateTime", "date", "dateUtc"]:
         v = e.get(key)
         if not v: continue
@@ -185,6 +135,7 @@ def parse_ff_datetime(e):
             if dt_raw.tzinfo is None: dt_raw = dt_raw.replace(tzinfo=timezone.utc)
             return dt_raw.astimezone(MAKKAH_TZ).replace(tzinfo=None)
         except: continue
+    # 2 - dateUtc + timeUtc
     du = e.get("dateUtc"); tu = e.get("timeUtc")
     if du and tu:
         try:
@@ -194,6 +145,7 @@ def parse_ff_datetime(e):
             dt_utc = datetime.combine(d, datetime.min.time().replace(hour=hh, minute=mm)).replace(tzinfo=timezone.utc)
             return dt_utc.astimezone(MAKKAH_TZ).replace(tzinfo=None)
         except: pass
+    # 3 - date + time منفصلين، الوقت UTC
     d_raw = e.get("date")
     t_raw = e.get("time") or e.get("timeUtc") or ""
     if d_raw and t_raw:
@@ -203,6 +155,7 @@ def parse_ff_datetime(e):
             ts = str(t_raw).strip()
             if "am" in ts.lower() or "pm" in ts.lower():
                 tt = datetime.strptime(ts.lower(), "%I:%M%p").time() if ":" in ts else datetime.strptime(ts.lower(), "%I%p").time()
+                # FIX: كان ET_TZ (-5) وصار UTC
                 dt_utc = datetime.combine(d, tt).replace(tzinfo=timezone.utc)
                 return dt_utc.astimezone(MAKKAH_TZ).replace(tzinfo=None)
             else:
@@ -213,56 +166,48 @@ def parse_ff_datetime(e):
         except: pass
     return None
 def get_all_news():
-    raw_all = []
-    for url in ["https://nfs.faireconomy.media/ff_calendar_thisweek.json", "https://nfs.faireconomy.media/ff_calendar_nextweek.json"]:
-        try:
-            r = requests.get(url, timeout=10, headers={"User-Agent": "Mozilla/5.0"})
-            if r.status_code == 200 and isinstance(r.json(), list):
-                raw_all.extend(r.json())
-        except: pass
-    if not raw_all:
-        time.sleep(2)
+    global _ff_cache
+    if _ff_cache["time"] and (datetime.utcnow() - _ff_cache["time"]).total_seconds() < 3600 and _ff_cache["raw"]:
+        raw_all = _ff_cache["raw"]
+    else:
+        raw_all = []
         for url in ["https://nfs.faireconomy.media/ff_calendar_thisweek.json", "https://nfs.faireconomy.media/ff_calendar_nextweek.json"]:
             try:
                 r = requests.get(url, timeout=10, headers={"User-Agent": "Mozilla/5.0"})
-                if r.status_code == 200 and isinstance(r.json(), list):
-                    raw_all.extend(r.json())
+                if r.status_code == 200 and isinstance(r.json(), list): raw_all.extend(r.json())
             except: pass
-    if not raw_all:
-        for url in ["https://nfs.faireconomy.media/ff_calendar_thisweek.xml", "https://nfs.faireconomy.media/ff_calendar_nextweek.xml"]:
-            try:
-                r = requests.get(url, timeout=10, headers={"User-Agent": "Mozilla/5.0"})
-                if r.status_code != 200: continue
-                root = ET.fromstring(r.content)
-                for ev in root.findall("event"):
-                    try:
-                        t_us = parse_event_time(ev.findtext("time"))
-                        if t_us is None: continue
-                        d = datetime.strptime(ev.findtext("date"), "%m-%d-%Y").date()
-                        dt_makkah = datetime.combine(d, t_us.time()).replace(tzinfo=timezone.utc).astimezone(MAKKAH_TZ).replace(tzinfo=None)
-                        raw_all.append({"country": ev.findtext("country"), "impact": ev.findtext("impact"), "title": ev.findtext("title"), "_dt_makkah": dt_makkah, "actual": ev.findtext("actual"), "forecast": ev.findtext("forecast"), "previous": ev.findtext("previous")})
-                    except: continue
-            except: pass
+        if not raw_all:
+            for url in ["https://nfs.faireconomy.media/ff_calendar_thisweek.xml", "https://nfs.faireconomy.media/ff_calendar_nextweek.xml"]:
+                try:
+                    r = requests.get(url, timeout=10, headers={"User-Agent": "Mozilla/5.0"})
+                    if r.status_code != 200: continue
+                    root = ET.fromstring(r.content)
+                    for ev in root.findall("event"):
+                        try:
+                            t_us = parse_event_time(ev.findtext("time"))
+                            if t_us is None: continue
+                            d = datetime.strptime(ev.findtext("date"), "%m-%d-%Y").date()
+                            # FIX: كان ET_TZ (-5) وصار UTC
+                            dt_makkah = datetime.combine(d, t_us.time()).replace(tzinfo=timezone.utc).astimezone(MAKKAH_TZ).replace(tzinfo=None)
+                            raw_all.append({"country": ev.findtext("country"), "impact": ev.findtext("impact"), "title": ev.findtext("title"), "_dt_makkah": dt_makkah})
+                        except: continue
+                except: pass
+        if raw_all: _ff_cache = {"time": datetime.utcnow(), "raw": raw_all}
+    days_ar = {"Monday":"الاثنين","Tuesday":"الثلاثاء","Wednesday":"الاربعاء","Thursday":"الخميس","Friday":"الجمعة","Saturday":"السبت","Sunday":"الاحد"}
+    months_ar = {1:"يناير",2:"فبراير",3:"مارس",4:"ابريل",5:"مايو",6:"يونيو",7:"يوليو",8:"اغسطس",9:"سبتمبر",10:"اكتوبر",11:"نوفمبر",12:"ديسمبر"}
     out = []
     seen = set()
     for e in raw_all:
         try:
             country = (e.get("country") or e.get("currency") or "").strip().upper()
-            raw_imp = e.get("impact") or e.get("impactRank") or ""
-            if isinstance(raw_imp, int):
-                impact = "High" if raw_imp >= 3 else "Medium" if raw_imp == 2 else "Low"
-            else:
-                imp_s = str(raw_imp).strip().lower()
-                if imp_s in ["high", "3", "h"]: impact = "High"
-                elif imp_s in ["medium", "med", "2", "m"]: impact = "Medium"
-                else: impact = "Low"
-            if impact not in ["High", "Medium"]: continue
-            orig = (e.get("title") or e.get("event") or "").strip()
-            if not orig: continue
+            impact = e.get("impact") or e.get("impactRank") or ""
+            if isinstance(impact, int): impact = "High" if impact >= 3 else "Medium" if impact == 2 else "Low"
+            if impact not in ["High","Medium"]: continue
+            orig = (e.get("title") or "").strip()
             orig_low = orig.lower()
             if country != "USD":
-                if country not in ["GBP", "EUR", "JPY"]: continue
-                if not any(k in orig_low for k in ["bank rate", "refinancing rate", "policy rate", "press conference", "monetary policy", "interest rate decision", "official bank rate"]): continue
+                if country not in ["GBP","EUR","JPY"]: continue
+                if not any(k in orig_low for k in ["bank rate","refinancing rate","policy rate","press conference","monetary policy","interest rate decision","official bank rate"]): continue
             if "_dt_makkah" in e:
                 dt_makkah = e["_dt_makkah"]
             else:
@@ -270,18 +215,17 @@ def get_all_news():
                 if dt_makkah is None: continue
             d_makkah = dt_makkah.date()
             norm_title = " ".join(orig.lower().split())
-            dt_makkah = dt_makkah.replace(second=0, microsecond=0)
-            key = (country, norm_title, str(d_makkah), dt_makkah.strftime("%H:%M"))
+            key = (country, norm_title, str(dt_makkah))
             if key in seen: continue
             seen.add(key)
-            day = DAYS_LIST[d_makkah.weekday()]
-            date_str = f"{day} {d_makkah.day} {MONTHS_LIST[d_makkah.month - 1]}"
+            day = days_ar.get(d_makkah.strftime("%A"), d_makkah.strftime("%A"))
+            date_str = f"{day} {d_makkah.day} {months_ar[d_makkah.month]}"
             h = dt_makkah.hour
             period = "صباحا" if h < 12 else "عصرا" if h < 15 else "مساء"
             time_str = dt_makkah.strftime("%I:%M") + f" {period}"
             title = translate_news(orig, country)
             stars = "⭐⭐⭐" if impact == "High" else "⭐⭐"
-            out.append({"date_str": date_str, "title": title, "time_str": time_str, "stars": stars, "dt": dt_makkah, "country": country, "date_key": str(d_makkah), "actual": e.get("actual") or "", "forecast": e.get("forecast") or e.get("forecastValue") or "", "previous": e.get("previous") or ""})
+            out.append({"date_str": date_str, "title": title, "time_str": time_str, "stars": stars, "dt": dt_makkah, "country": country, "date_key": str(d_makkah)})
         except: continue
     out.sort(key=lambda x: x["dt"])
     return out
@@ -289,9 +233,9 @@ def get_today_news():
     now = datetime.utcnow() + timedelta(hours=3)
     out = []
     for x in get_all_news():
-        if x["stars"] not in ["⭐⭐⭐", "⭐⭐"]: continue
+        if x["stars"] != "⭐⭐⭐": continue
         if x["dt"].date() != now.date(): continue
-        out.append((x["dt"], x["title"], x["stars"], x.get("actual",""), x.get("forecast",""), x.get("previous","")))
+        out.append((x["dt"], x["title"]))
     return out
 def build_news_text(items):
     grouped = {}
@@ -314,66 +258,53 @@ def build_news_text(items):
             lines.append(f"{x['title']}")
             lines.append("")
     return "\n".join(lines) if lines else "ما فيه اخبار\n"
-def is_news_soon():
-    news = get_today_news()
-    now = datetime.utcnow() + timedelta(hours=3)
-    for dt, title, stars, actual, forecast, previous in news:
-        diff = (dt - now).total_seconds() / 60
-        if -20 <= diff <= 60:
-            return True
-    return False
 def check_news_alert():
     news = get_today_news()
     now = datetime.utcnow() + timedelta(hours=3)
-    seen_titles = set()
-    for dt, title, stars, actual, forecast, previous in news:
-        title_key = f"{now.date()}-{title}"
-        if title_key in seen_titles:
-            continue
-        seen_titles.add(title_key)
+    for dt, title in news:
         diff = (dt - now).total_seconds() / 60
-        label = "قوي" if stars == "⭐⭐⭐" else "وسط"
-        if 25 <= diff <= 35 and f"news-{now.date()}-{title}" not in sent_today:
-            sent_today.add(f"news-{now.date()}-{title}")
-            send_to_all(f"حبيبي يا عائلة، اسمعوني زين 👑❤️\n\nباقي نص ساعة بس على خبر {label}\n\n{stars} | الخبر: {title}\nالوقت: اليوم الساعة {dt.strftime('%I:%M %p')}\n\nانا اقولكم هالكلام لاني احبكم واخاف عليكم والله\nلا تدخلون الحين، لا تتهورون\nانتظروا، انا معكم، انا جنبكم\n\nاللي يحبني يسمع كلامي، لا تدخل قبل الخبر\nفلوسك غالية علي، وانت اغلى من الفلوس عندي ❤️\n\nخلكم معي، وبعد الخبر بندخل نظيف مع بعض 👑")
-        if -2 <= diff <= 1 and f"news-result-{now.date()}-{title}" not in sent_today:
-            if not actual:
-                continue
-            sent_today.add(f"news-result-{now.date()}-{title}")
-            res_txt = get_news_result_text(title, actual, forecast, previous)
-            send_to_all(f"👑 نتيجة الخبر 👑\n\n{stars} | {title}\n\n{res_txt}")
-        if -16 <= diff <= -10 and f"news-after-{now.date()}-{title}" not in sent_today:
-            sent_today.add(f"news-after-{now.date()}-{title}")
-            send_to_all(f"خلص الخبر يا عائلتي الحلوة 👑❤️\n\n{stars} | {title} خلص\n\nشفتوا؟ انا قلت لكم انتظروا، عشان احبكم\nالحين السوق بيهدى، تعالوا نحلل مع بعض بهدوء\n\nانا معكم، لا تخافون، عائلتكم معكم\nلا تستعجلون، محبي معكم دايم ❤️👑")
+        if 25 <= diff <= 35 and f"news-{dt}-{title}" not in sent_today:
+            send_to_all(f"حبيبي يا عائلة، اسمعوني زين 👑❤️\n\nباقي نص ساعة بس على خبر قوي\n\nالخبر: {title}\nالوقت: اليوم الساعة {dt.strftime('%I:%M %p')}\n\nانا اقولكم هالكلام لاني احبكم واخاف عليكم والله\nلا تدخلون الحين، لا تتهورون\nانتظروا، انا معكم، انا جنبكم\n\nاللي يحبني يسمع كلامي، لا تدخل قبل الخبر\nفلوسك غالية علي، وانت اغلى من الفلوس عندي ❤️\n\nخلكم معي، وبعد الخبر بندخل نظيف مع بعض 👑")
+            sent_today.add(f"news-{dt}-{title}")
+        if -15 <= diff <= -5 and f"news-after-{dt}-{title}" not in sent_today:
+            send_to_all(f"خلص الخبر يا عائلتي الحلوة 👑❤️\n\n{title} خلص\n\nشفتوا؟ انا قلت لكم انتظروا، عشان احبكم\nالحين السوق بيهدى، تعالوا نحلل مع بعض بهدوء\n\nانا معكم، لا تخافون، عائلتكم معكم\nلا تستعجلون، محبي معكم دايم ❤️👑")
+            sent_today.add(f"news-after-{dt}-{title}")
 def send_weekly_report_to(chat_id):
-    try:
-        all_n = get_all_news()
-        try: requests.post(f"https://api.telegram.org/bot{BOT_TOKEN}/sendPhoto", json={"chat_id": chat_id, "photo": WEEKLY_PHOTO, "caption": "📊 التقرير الأسبوعي الملكي\nبتوقيت مكة"}, timeout=15)
+    all_n = get_all_news()
+    try: requests.post(f"https://api.telegram.org/bot{BOT_TOKEN}/sendPhoto", json={"chat_id": chat_id, "photo": WEEKLY_PHOTO, "caption": "📊 التقرير الأسبوعي الملكي\nبتوقيت مكة"}, timeout=15)
+    except: pass
+    time.sleep(1)
+    if not all_n:
+        txt = "عائلة محبي - التقرير الأسبوعي الملكي\n\nبتوقيت مكة المكرمة\n----------------\n\nهالاسبوع ما توجد اخبار قوية ولا وسط يا عائلة\n\nالسوق هادي هالاسبوع، حلل وتوكل على ربنا\nلا تستعجل، ولا تتهور، محبي معكم\n\nانت بعائلة محبي، انت بامان\n@Lovers6777\n" + CHANNEL_LINK
+        try: requests.post(f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage", json={"chat_id": chat_id, "text": txt}, timeout=10)
         except: pass
-        time.sleep(1)
-        if not all_n:
-            txt = "عائلة محبي - التقرير الأسبوعي الملكي\n\nبتوقيت مكة المكرمة\n----------------\n\nهالاسبوع ما توجد اخبار قوية ولا وسط يا عائلة\n\nالسوق هادي هالاسبوع، حلل وتوكل على ربنا\nلا تستعجل، ولا تتهور، محبي معكم\n\nانت بعائلة محبي، انت بامان\n@Lovers6777\n" + CHANNEL_LINK
-        else:
-            txt = "عائلة محبي - التقرير الأسبوعي الملكي\nأهم أخبار الدولار لهذا الأسبوع\nبتوقيت مكة المكرمة\n----------------\n" + build_news_text(all_n) + "\n----------------\nلا تدخل وقت الخبر القوي\nانتظر السوق يهدى، بعدين حلل وادخل نظيف\nالوسط يأثر بس خفيف، تداول بحذر\nانت بعائلة محبي، انت بأمان\nعائلتك معك، محبي معك\n@Lovers6777\n" + CHANNEL_LINK
-        requests.post(f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage", json={"chat_id": chat_id, "text": txt}, timeout=10)
-    except Exception as e:
-        print(f"weekly error: {e}")
+        return
+    txt = "عائلة محبي - التقرير الأسبوعي الملكي\nأهم أخبار الدولار لهذا الأسبوع\nبتوقيت مكة المكرمة\n----------------\n" + build_news_text(all_n) + "\n----------------\nلا تدخل وقت الخبر القوي\nانتظر السوق يهدى، بعدين حلل وادخل نظيف\nالوسط يأثر بس خفيف، تداول بحذر\nانت بعائلة محبي، انت بأمان\nعائلتك معك، محبي معك\n@Lovers6777\n" + CHANNEL_LINK
+    try: requests.post(f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage", json={"chat_id": chat_id, "text": txt}, timeout=10)
+    except: pass
 def send_weekly_report():
     for cid in CHAT_IDS: send_weekly_report_to(cid); time.sleep(1)
 def send_daily_report_to(chat_id):
     try:
         now = datetime.utcnow() + timedelta(hours=3)
-        day = DAYS_LIST[now.weekday()]
-        date_str = f"{day} {now.day} {MONTHS_LIST[now.month - 1]}"
+        days_ar = {"Monday":"الاثنين","Tuesday":"الثلاثاء","Wednesday":"الاربعاء","Thursday":"الخميس","Friday":"الجمعة","Saturday":"السبت","Sunday":"الاحد"}
+        months_ar = {1:"يناير",2:"فبراير",3:"مارس",4:"ابريل",5:"مايو",6:"يونيو",7:"يوليو",8:"اغسطس",9:"سبتمبر",10:"اكتوبر",11:"نوفمبر",12:"ديسمبر"}
+        day = days_ar.get(now.strftime("%A"), now.strftime("%A"))
+        date_str = f"{day} {now.day} {months_ar[now.month]}"
         all_n = get_all_news()
         today_list = [x for x in all_n if x["dt"].date() == now.date()][:12]
+        try: requests.post(f"https://api.telegram.org/bot{BOT_TOKEN}/sendPhoto", json={"chat_id": chat_id, "photo": DAILY_PHOTO, "caption": f"📅 التقرير اليومي - {date_str}\nبتوقيت مكة"}, timeout=15)
+        except: pass
+        time.sleep(1)
         if not today_list:
             txt = f"عائلة محبي - التقرير اليومي\n\n{date_str}\nبتوقيت مكة\n----------------\n\nاليوم ما توجد اخبار قوية ولا وسط يا عائلة\n\nالسوق هادي اليوم، حلل وتوكل على ربنا\nلا تستعجل، ولا تتهور\nرزقك مكتوب، وربنا معك\n\nمحبي معكم، وعائلة محبي معكم\n\nانت بعائلة محبي، انت بامان\n@Lovers6777"
-        else:
-            txt = f"عائلة محبي - التقرير اليومي\n\n{date_str}\nبتوقيت مكة\n----------------\n" + build_news_text(today_list) + "\n----------------\nلا تدخل وقت الخبر القوي\nانتظر السوق يهدى، بعدين حلل وادخل نظيف\n\nانت بعائلة محبي، انت بامان\n@Lovers6777"
+            requests.post(f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage", json={"chat_id": chat_id, "text": txt}, timeout=10)
+            return
+        txt = f"عائلة محبي - التقرير اليومي\n\n{date_str}\nبتوقيت مكة\n----------------\n" + build_news_text(today_list) + "\n----------------\nلا تدخل وقت الخبر القوي\nانتظر السوق يهدى، بعدين حلل وادخل نظيف\n\nانت بعائلة محبي، انت بامان\n@Lovers6777"
         requests.post(f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage", json={"chat_id": chat_id, "text": txt}, timeout=10)
     except Exception as e:
         print(f"daily error: {e}")
+        send_msg(chat_id, "عائلة محبي - التقرير اليومي\n\nاليوم ما توجد اخبار قوية ولا وسط يا عائلة\n\nالسوق هادي اليوم، حلل وتوكل على ربنا\nلا تستعجل، ولا تتهور\n\nمحبي معكم")
 def send_daily_report():
     for cid in CHAT_IDS: send_daily_report_to(cid); time.sleep(1)
 DUA_NAMES_B = ["🤲 دعاء اليوم لـ {name} 👑\n\nاللهم ارزق {name} رزقاً حلالاً طيباً\nاللهم افتح له ابواب الرزق وبارك له في يومه\nاللهم صل وسلم على نبينا محمد ﷺ\n\nقولوا آمين لـ {name} ❤️","🤲 دعاء اليوم لـ {name} 👑\n\nاللهم يا رزاق يا كريم، ارزق {name} من حيث لا يحتسب\nاللهم اجعله من الرابحين دنيا وآخرة\nاللهم صل وسلم على نبينا محمد ﷺ\n\nقولوا آمين لـ {name} ❤️","🤲 دعاء اليوم لـ {name} 👑\n\nاللهم وفق {name} ويسر امره\nاللهم اجعل اليوم يوم ربح وبركة عليه\nاللهم صل وسلم على نبينا محمد ﷺ\n\nالكل يقول آمين لـ {name} ❤️",]
@@ -619,11 +550,11 @@ def plan_loop():
                 send_to_all(get_next_azkar()); sent_today.add(f"{now.date()}-10")
             if now.hour == 13 and now.minute == 0 and f"{now.date()}-13" not in sent_today:
                 send_to_all(get_next_salawat()); sent_today.add(f"{now.date()}-13")
-            if now.hour == 17 and now.minute == 0 and f"{now.date()}-daily" not in sent_today and not is_news_soon():
+            if now.hour == 16 and now.minute == 0 and f"{now.date()}-daily" not in sent_today:
                 dq = get_daily_question()
                 for cid in CHAT_IDS: daily_active[cid] = dq
                 send_to_all(dq["q"] + "\n\nيلا يا عائلة، ابي اشوف اجوبتكم 🔥👑"); sent_today.add(f"{now.date()}-daily")
-            if now.hour == 16 and now.minute == 30 and f"{now.date()}-game" not in sent_today and not is_news_soon():
+            if now.hour == 16 and now.minute == 30 and f"{now.date()}-game" not in sent_today:
                 pz = random.choice(PUZZLES)
                 for cid in CHAT_IDS: puzzle_active[cid] = pz
                 send_to_all(pz["q"] + "\n\nيلا يا عائلة، منو يعرف الجواب؟ 🔥"); sent_today.add(f"{now.date()}-game")
@@ -651,12 +582,12 @@ def plan_loop():
                 send_to_all(get_next_salawat()); sent_today.add(f"{now.date()}-21")
             if now.weekday() == 6 and now.hour == 21 and now.minute == 35 and f"{now.date()}-weekly" not in sent_today:
                 send_weekly_report(); sent_today.add(f"{now.date()}-weekly")
-            if now.hour == 0 and now.minute == 1 and f"{now.date()}-gold-pred-alert" not in sent_today:
+            if now.hour == 22 and now.minute == 59 and f"{now.date()}-gold-pred-alert" not in sent_today:
                 wd = now.weekday()
-                if wd in [0,1,2,3,4]: send_to_all("<b>@الكل</b>\n\nتجهزوا يا عائلة 👑🔥\n\nبعد دقيقة بس، مسابقة توقع الافتتاح\n\nاللي يتوقع صح، ياخذ نقطة ويصير بطل الاسبوع\n\nجهزوا نفسكم، الكل يشارك ❤️\n\nمحبي معكم 👑"); sent_today.add(f"{now.date()}-gold-pred-alert")
-            if now.hour == 0 and now.minute == 2 and f"{now.date()}-gold-pred" not in sent_today:
+                if wd in [6,0,1,2,3]: send_to_all("<b>@الكل</b>\n\nتجهزوا يا عائلة 👑🔥\n\nبعد دقيقة بس، مسابقة توقع الافتتاح\n\nاللي يتوقع صح، ياخذ نقطة ويصير بطل الاسبوع\n\nجهزوا نفسكم، الكل يشارك ❤️\n\nمحبي معكم 👑"); sent_today.add(f"{now.date()}-gold-pred-alert")
+            if now.hour == 23 and now.minute == 0 and f"{now.date()}-gold-pred" not in sent_today:
                 wd = now.weekday()
-                if wd in [0,1,2,3,4]:
+                if wd in [6,0,1,2,3]:
                     for cid in CHAT_IDS: send_gold_prediction(cid)
                     sent_today.add(f"{now.date()}-gold-pred")
             is_result_time = (now.hour == 2 and now.minute == 1)
