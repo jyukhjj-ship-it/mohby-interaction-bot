@@ -427,117 +427,13 @@ def get_gold_price():
                     return p
     except: pass
     return last_gold_price["price"]
-# ===== كتلة تحليل محبي الجديد - لا تمس شي غيرها =====
-def get_4h_candles():
-    try:
-        r = requests.get("https://query1.finance.yahoo.com/v8/finance/chart/XAUUSD=X?interval=1h&range=60d", timeout=10, headers={"User-Agent": "Mozilla/5.0"})
-        res = r.json()["chart"]["result"][0]
-        q = res["indicators"]["quote"][0]
-        closes = q["close"]
-        data = []
-        for i in range(0, len(closes)-3, 4):
-            vals = [v for v in closes[i:i+4] if v is not None]
-            if len(vals) < 4: continue
-            highs = [v for v in q["high"][i:i+4] if v is not None]
-            lows = [v for v in q["low"][i:i+4] if v is not None]
-            data.append({"close": vals[-1], "high": max(highs), "low": min(lows)})
-        return data
-    except:
-        return []
-def calc_9_new(data):
-    if len(data) < 20: return 0, 0
-    closes = [d["close"] for d in data]
-    highs = [d["high"] for d in data]
-    lows = [d["low"] for d in data]
-    def ema(arr, n):
-        k = 2/(n+1); e = arr[0]
-        for v in arr[1:]: e = v*k + e*(1-k)
-        return e
-    def rsi_calc(arr):
-        gains=[]; losses=[]
-        for i in range(1, len(arr)):
-            d = arr[i]-arr[i-1]
-            gains.append(max(d,0)); losses.append(max(-d,0))
-        if not gains: return 50
-        ag = sum(gains[-14:])/14; al = sum(losses[-14:])/14
-        if al == 0: return 100
-        rs = ag/al; return 100-(100/(1+rs))
-    sell=0; buy=0
-    if closes[-1] > ema(closes,12): buy+=1
-    else: sell+=1
-    if rsi_calc(closes) > 50: buy+=1
-    else: sell+=1
-    lo = min(lows[-14:]); hi = max(highs[-14:])
-    stoch = 100*(closes[-1]-lo)/(hi-lo) if hi!=lo else 50
-    if stoch > 50: buy+=1
-    else: sell+=1
-    if closes[-1] - closes[-10] > 0: buy+=1
-    else: sell+=1
-    if closes[-1] > closes[-2]: buy+=1
-    else: sell+=1
-    if closes[-1] > sum(closes[-5:])/5: buy+=1
-    else: sell+=1
-    if highs[-1]-highs[-2] > lows[-2]-lows[-1]: buy+=1
-    else: sell+=1
-    if closes[-1] > closes[-14:][0]: buy+=1
-    else: sell+=1
-    if closes[-1] > sum(closes[-10:])/10: buy+=1
-    else: sell+=1
-    return buy, sell
-def check_gold_new(force=False):
-    try:
-        data = get_4h_candles()
-        if not data: return
-        price = get_gold_price()
-        buy_n, sell_n = calc_9_new(data)
-        if sell_n >= 7: trend = "نازل"
-        elif buy_n >= 7: trend = "صاعد"
-        else: trend = "عرضي"
-        rec = data[-50:]
-        resistance = max(d["high"] for d in rec)
-        support = min(d["low"] for d in rec)
-        rng = resistance - support
-        if trend == "نازل":
-            target = support - rng*0.618
-            target_txt = f"هابط الى {target:,.0f}"
-            liq = support - 5
-            pct_txt = f"بيع {round(sell_n/9*100)}% 🔴 ({sell_n}/9)"
-            watch = "👀 راقب: منطقة البيع اقرب - السوق هابط"
-            scalp_buy = f"{support:,.0f} - {support+4:,.0f}"
-            scalp_sell = f"{resistance-4:,.0f} - {resistance:,.0f}"
-        elif trend == "صاعد":
-            target = resistance + rng*0.618
-            target_txt = f"صاعد الى {target:,.0f}"
-            liq = resistance + 5
-            pct_txt = f"شراء {round(buy_n/9*100)}% 🟢 ({buy_n}/9)"
-            watch = "👀 راقب: منطقة الشراء اقرب - السوق صاعد"
-            scalp_buy = f"{support:,.0f} - {support+4:,.0f}"
-            scalp_sell = f"{resistance-4:,.0f} - {resistance:,.0f}"
-        else:
-            target_txt = f"متذبذب بين {support:,.0f} - {resistance:,.0f}"
-            liq = support
-            pct_txt = f"عرضي {round(max(buy_n,sell_n)/9*100)}% 🟡 ({max(buy_n,sell_n)}/9)"
-            watch = "👀 راقب: السوق عرضي - انتظر الكسر"
-            scalp_buy = f"{support:,.0f} - {support+4:,.0f}"
-            scalp_sell = f"{resistance-4:,.0f} - {resistance:,.0f}"
-        fvg = f"{data[-2]['low']:,.0f} - {data[-2]['high']:,.0f}"
-        emoji = "🔴" if trend=="نازل" else "🟢" if trend=="صاعد" else "🟡"
-        msg = f"👑 تحليل محبي 👑\nالذهب سوينغ: {price:,.0f} | {trend} {emoji} | {target_txt}\n\n🔴 بيع: {resistance:,.0f} | 🟢 شراء: {support:,.0f}\n\n⚡ FVG: {fvg} | 💧 سيولة: {liq:,.0f}\n📊 {pct_txt}\n\n⚡ سكالب 5m:\n🟢 شراء: {scalp_buy} | 🔴 بيع: {scalp_sell}\n{watch}"
-        old = last_sent_trend["trend"]
-        if old and old != trend and trend != "عرضي":
-            send_to_all(f"👑 تغير الترند 👑\n\nالذهب كان: {old}\nوصار: {trend}\nالحين: {price:,.2f}\n\nانتبهوا، السوق تغير، راقبوا المستويات\nمحبي معكم 👑")
-            time.sleep(2)
-        send_to_all(msg)
-        last_sent_trend["trend"] = trend
-        last_sent_price["price"] = price
-    except: pass
-# ===== نهاية كتلة محبي =====
 def fmt_price(p):
     if p is None: p = last_gold_price["price"]
     return f"{p:,.2f}"
 last_sent_price = {"price": 0}
 last_sent_trend = {"trend": ""}
 last_analysis_sent = {"time": 0}
+last_mohby_trend = {"trend": ""}
 def get_pivot_levels():
     price = get_gold_price()
     return {"price": price, "r2": round(price + 30, 2), "r1": round(price + 15, 2), "s1": round(price - 15, 2), "s2": round(price - 30, 2)}
@@ -687,6 +583,110 @@ def get_rank(cnt):
     if cnt >= 30: return "بطل محبي 🔥"
     if cnt >= 7: return "محارب محبي ⚔️"
     return "عضو عائلة 🌱"
+# ===== كتلة محبي الجديدة - آمنة - بعد كل المتغيرات =====
+def get_4h_candles():
+    try:
+        r = requests.get("https://query1.finance.yahoo.com/v8/finance/chart/XAUUSD=X?interval=1h&range=60d", timeout=10, headers={"User-Agent": "Mozilla/5.0"})
+        res = r.json()["chart"]["result"][0]
+        q = res["indicators"]["quote"][0]
+        closes = q["close"]
+        data = []
+        for i in range(0, len(closes)-3, 4):
+            vals = [v for v in closes[i:i+4] if v is not None]
+            if len(vals) < 4: continue
+            highs = [v for v in q["high"][i:i+4] if v is not None]
+            lows = [v for v in q["low"][i:i+4] if v is not None]
+            data.append({"close": vals[-1], "high": max(highs), "low": min(lows)})
+        return data
+    except:
+        return []
+def calc_9_new(data):
+    if len(data) < 20: return 0, 0
+    closes = [d["close"] for d in data]
+    highs = [d["high"] for d in data]
+    lows = [d["low"] for d in data]
+    def ema(arr, n):
+        k = 2/(n+1); e = arr[0]
+        for v in arr[1:]: e = v*k + e*(1-k)
+        return e
+    def rsi_calc(arr):
+        gains=[]; losses=[]
+        for i in range(1, len(arr)):
+            d = arr[i]-arr[i-1]
+            gains.append(max(d,0)); losses.append(max(-d,0))
+        if not gains: return 50
+        ag = sum(gains[-14:])/14; al = sum(losses[-14:])/14
+        if al == 0: return 100
+        rs = ag/al; return 100-(100/(1+rs))
+    sell=0; buy=0
+    if closes[-1] > ema(closes,12): buy+=1
+    else: sell+=1
+    if rsi_calc(closes) > 50: buy+=1
+    else: sell+=1
+    lo = min(lows[-14:]); hi = max(highs[-14:])
+    stoch = 100*(closes[-1]-lo)/(hi-lo) if hi!=lo else 50
+    if stoch > 50: buy+=1
+    else: sell+=1
+    if closes[-1] - closes[-10] > 0: buy+=1
+    else: sell+=1
+    if closes[-1] > closes[-2]: buy+=1
+    else: sell+=1
+    if closes[-1] > sum(closes[-5:])/5: buy+=1
+    else: sell+=1
+    if highs[-1]-highs[-2] > lows[-2]-lows[-1]: buy+=1
+    else: sell+=1
+    if closes[-1] > closes[-14:][0]: buy+=1
+    else: sell+=1
+    if closes[-1] > sum(closes[-10:])/10: buy+=1
+    else: sell+=1
+    return buy, sell
+def check_gold_new(force=False):
+    try:
+        if force:
+            now_ts = time.time()
+            if now_ts - last_analysis_sent["time"] < 120: return
+            last_analysis_sent["time"] = now_ts
+        data = get_4h_candles()
+        if not data: return
+        price = get_gold_price()
+        buy_n, sell_n = calc_9_new(data)
+        if sell_n >= 7: trend = "نازل"
+        elif buy_n >= 7: trend = "صاعد"
+        else: trend = "عرضي"
+        rec = data[-50:]
+        resistance = max(d["high"] for d in rec)
+        support = min(d["low"] for d in rec)
+        rng = resistance - support
+        if trend == "نازل":
+            target = support - rng*0.618
+            target_txt = f"هابط الى {target:,.0f}"
+            liq = support - 5
+            pct_txt = f"بيع {round(sell_n/9*100)}% 🔴 ({sell_n}/9)"
+            watch = "👀 راقب: منطقة البيع اقرب - السوق هابط"
+        elif trend == "صاعد":
+            target = resistance + rng*0.618
+            target_txt = f"صاعد الى {target:,.0f}"
+            liq = resistance + 5
+            pct_txt = f"شراء {round(buy_n/9*100)}% 🟢 ({buy_n}/9)"
+            watch = "👀 راقب: منطقة الشراء اقرب - السوق صاعد"
+        else:
+            target_txt = f"متذبذب بين {support:,.0f} - {resistance:,.0f}"
+            liq = support
+            pct_txt = f"عرضي {round(max(buy_n,sell_n)/9*100)}% 🟡 ({max(buy_n,sell_n)}/9)"
+            watch = "👀 راقب: السوق عرضي - انتظر الكسر"
+        scalp_buy = f"{support:,.0f} - {support+4:,.0f}"
+        scalp_sell = f"{resistance-4:,.0f} - {resistance:,.0f}"
+        fvg = f"{data[-2]['low']:,.0f} - {data[-2]['high']:,.0f}"
+        emoji = "🔴" if trend=="نازل" else "🟢" if trend=="صاعد" else "🟡"
+        msg = f"👑 تحليل محبي 👑\nالذهب سوينغ: {price:,.0f} | {trend} {emoji} | {target_txt}\n\n🔴 بيع: {resistance:,.0f} | 🟢 شراء: {support:,.0f}\n\n⚡ FVG: {fvg} | 💧 سيولة: {liq:,.0f}\n📊 {pct_txt}\n\n⚡ سكالب 5m:\n🟢 شراء: {scalp_buy} | 🔴 بيع: {scalp_sell}\n{watch}"
+        old = last_mohby_trend["trend"]
+        if old and old != trend and trend != "عرضي":
+            send_to_all(f"👑 تغير الترند 👑\n\nالذهب كان: {old}\nوصار: {trend}\nالحين: {price:,.2f}\n\nانتبهوا، السوق تغير، راقبوا المستويات\nمحبي معكم 👑")
+            time.sleep(2)
+        send_to_all(msg)
+        last_mohby_trend["trend"] = trend
+    except: pass
+# ===== نهاية كتلة محبي =====
 def plan_loop():
     while True:
         try:
@@ -760,7 +760,7 @@ def plan_loop():
                 else: send_to_all("تصبحون على خير يا عائلة 👑\nباجر يوم جديد وصفقة جديدة ❤️")
                 sent_today.add(f"{now.date()}-2330")
             if now.minute in [0, 30] and f"{now.date()}-{now.hour}-{now.minute}-smart" not in sent_today:
-                check_gold_new()
+                check_gold_smart()
                 sent_today.add(f"{now.date()}-{now.hour}-{now.minute}-smart")
             check_news_alert()
         except: pass
