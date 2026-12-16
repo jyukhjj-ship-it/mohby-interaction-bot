@@ -151,7 +151,6 @@ def get_news_result_text(title, actual, forecast, previous):
     if lines:
         return "\n".join(lines) + "\n\n" + res
     return res
-_ff_cache = {"time": None, "raw": []}
 def parse_ff_datetime(e):
     for key in ["datetimeUtc", "datetime", "dateTime", "date", "dateUtc"]:
         v = e.get(key)
@@ -191,32 +190,36 @@ def parse_ff_datetime(e):
         except: pass
     return None
 def get_all_news():
-    global _ff_cache
-    if _ff_cache["time"] and (datetime.utcnow() - _ff_cache["time"]).total_seconds() < 60 and _ff_cache["raw"]:
-        raw_all = _ff_cache["raw"]
-    else:
-        raw_all = []
+    raw_all = []
+    for url in ["https://nfs.faireconomy.media/ff_calendar_thisweek.json", "https://nfs.faireconomy.media/ff_calendar_nextweek.json"]:
+        try:
+            r = requests.get(url, timeout=10, headers={"User-Agent": "Mozilla/5.0"})
+            if r.status_code == 200 and isinstance(r.json(), list):
+                raw_all.extend(r.json())
+        except: pass
+    if not raw_all:
+        time.sleep(2)
         for url in ["https://nfs.faireconomy.media/ff_calendar_thisweek.json", "https://nfs.faireconomy.media/ff_calendar_nextweek.json"]:
             try:
                 r = requests.get(url, timeout=10, headers={"User-Agent": "Mozilla/5.0"})
-                if r.status_code == 200 and isinstance(r.json(), list): raw_all.extend(r.json())
+                if r.status_code == 200 and isinstance(r.json(), list):
+                    raw_all.extend(r.json())
             except: pass
-        if not raw_all:
-            for url in ["https://nfs.faireconomy.media/ff_calendar_thisweek.xml", "https://nfs.faireconomy.media/ff_calendar_nextweek.xml"]:
-                try:
-                    r = requests.get(url, timeout=10, headers={"User-Agent": "Mozilla/5.0"})
-                    if r.status_code != 200: continue
-                    root = ET.fromstring(r.content)
-                    for ev in root.findall("event"):
-                        try:
-                            t_us = parse_event_time(ev.findtext("time"))
-                            if t_us is None: continue
-                            d = datetime.strptime(ev.findtext("date"), "%m-%d-%Y").date()
-                            dt_makkah = datetime.combine(d, t_us.time()).replace(tzinfo=timezone.utc).astimezone(MAKKAH_TZ).replace(tzinfo=None)
-                            raw_all.append({"country": ev.findtext("country"), "impact": ev.findtext("impact"), "title": ev.findtext("title"), "_dt_makkah": dt_makkah, "actual": ev.findtext("actual"), "forecast": ev.findtext("forecast"), "previous": ev.findtext("previous")})
-                        except: continue
-                except: pass
-        if raw_all: _ff_cache = {"time": datetime.utcnow(), "raw": raw_all}
+    if not raw_all:
+        for url in ["https://nfs.faireconomy.media/ff_calendar_thisweek.xml", "https://nfs.faireconomy.media/ff_calendar_nextweek.xml"]:
+            try:
+                r = requests.get(url, timeout=10, headers={"User-Agent": "Mozilla/5.0"})
+                if r.status_code != 200: continue
+                root = ET.fromstring(r.content)
+                for ev in root.findall("event"):
+                    try:
+                        t_us = parse_event_time(ev.findtext("time"))
+                        if t_us is None: continue
+                        d = datetime.strptime(ev.findtext("date"), "%m-%d-%Y").date()
+                        dt_makkah = datetime.combine(d, t_us.time()).replace(tzinfo=timezone.utc).astimezone(MAKKAH_TZ).replace(tzinfo=None)
+                        raw_all.append({"country": ev.findtext("country"), "impact": ev.findtext("impact"), "title": ev.findtext("title"), "_dt_makkah": dt_makkah, "actual": ev.findtext("actual"), "forecast": ev.findtext("forecast"), "previous": ev.findtext("previous")})
+                    except: continue
+            except: pass
     days_ar = {"Monday":"الاثنين","Tuesday":"الثلاثاء","Wednesday":"الاربعاء","Thursday":"الخميس","Friday":"الجمعة","Saturday":"السبت","Sunday":"الاحد"}
     months_ar = {1:"يناير",2:"فبراير",3:"مارس",4:"ابريل",5:"مايو",6:"يونيو",7:"يوليو",8:"اغسطس",9:"سبتمبر",10:"اكتوبر",11:"نوفمبر",12:"ديسمبر"}
     out = []
