@@ -192,8 +192,7 @@ def parse_ff_datetime(e):
     return None
 def get_all_news():
     global _ff_cache
-    # كاش 10 ثواني فقط - عشان نتيجة الخبر توصل بنفس الدقيقة
-    if _ff_cache["time"] and (datetime.utcnow() - _ff_cache["time"]).total_seconds() < 10 and _ff_cache["raw"]:
+    if _ff_cache["time"] and (datetime.utcnow() - _ff_cache["time"]).total_seconds() < 60 and _ff_cache["raw"]:
         raw_all = _ff_cache["raw"]
     else:
         raw_all = []
@@ -450,23 +449,25 @@ def get_trend_txt(price):
     if last_sent_trend["trend"] == "صاعد": return "صاعد 🟢📈"
     if last_sent_trend["trend"] == "نازل": return "نازل 🔴📉"
     return "عرضي ⚪"
-def check_gold_smart(force=False, target_chat=None):
+def check_gold_smart(force=False):
     try:
+        if force:
+            now_ts = time.time()
+            if now_ts - last_analysis_sent["time"] < 120:
+                return
+            last_analysis_sent["time"] = now_ts
         lv = get_pivot_levels()
         price = lv["price"]
-        def _send(t):
-            if target_chat: send_msg(target_chat, t)
-            else: send_to_all(t)
         if last_sent_price["price"] == 0:
             last_sent_price["price"] = price
             last_sent_trend["trend"] = "عرضي"
-            if force: _send(f"👑 تحليل محبي 👑\n\nالذهب الحين: {fmt_price(price)}\nالترند: عرضي ⚪\n\n🔴 مقاومة 2: {fmt_price(lv['r2'])}\n🔴 مقاومة 1: {fmt_price(lv['r1'])}\n\n🟢 دعم 1: {fmt_price(lv['s1'])}\n🟢 دعم 2: {fmt_price(lv['s2'])}\n\nراقبوا المستويات، لا تستعجلون ❤️\nمحبي معكم 👑")
+            if force: send_to_all(f"👑 تحليل محبي 👑\n\nالذهب الحين: {fmt_price(price)}\nالترند: عرضي ⚪\n\n🔴 مقاومة 2: {fmt_price(lv['r2'])}\n🔴 مقاومة 1: {fmt_price(lv['r1'])}\n\n🟢 دعم 1: {fmt_price(lv['s1'])}\n🟢 دعم 2: {fmt_price(lv['s2'])}\n\nراقبوا المستويات، لا تستعجلون ❤️\nمحبي معكم 👑")
             return
         diff = price - last_sent_price["price"]
         trend = get_trend_now(price)
         trend_txt = get_trend_txt(price)
         if force:
-            _send(f"👑 تحليل محبي 👑\n\nالذهب الحين: {fmt_price(price)}\nالترند: {trend_txt}\n\n🔴 مقاومة 2: {fmt_price(lv['r2'])}\n🔴 مقاومة 1: {fmt_price(lv['r1'])}\n\n🟢 دعم 1: {fmt_price(lv['s1'])}\n🟢 دعم 2: {fmt_price(lv['s2'])}\n\nراقبوا المستويات، لا تستعجلون ❤️\nمحبي معكم 👑")
+            send_to_all(f"👑 تحليل محبي 👑\n\nالذهب الحين: {fmt_price(price)}\nالترند: {trend_txt}\n\n🔴 مقاومة 2: {fmt_price(lv['r2'])}\n🔴 مقاومة 1: {fmt_price(lv['r1'])}\n\n🟢 دعم 1: {fmt_price(lv['s1'])}\n🟢 دعم 2: {fmt_price(lv['s2'])}\n\nراقبوا المستويات، لا تستعجلون ❤️\nمحبي معكم 👑")
             last_sent_price["price"] = price
             return
         if abs(diff) >= 10:
@@ -480,8 +481,7 @@ def check_gold_smart(force=False, target_chat=None):
         if trend != last_sent_trend["trend"] and trend != "عرضي":
             msg = f"👑 تغير الترند 👑\n\nالذهب كان: {last_sent_trend['trend']}\nوصار: {trend}\nالحين: {fmt_price(price)}\n\nانتبهوا، السوق تغير، راقبوا المستويات\nمحبي معكم 👑"
             send_to_all(msg); last_sent_trend["trend"] = trend; last_sent_price["price"] = price; return
-    except Exception as e:
-        if target_chat: send_msg(target_chat, f"👑 تحليل محبي 👑\nالذهب الحين: {fmt_price(get_gold_price())}\nصار خطأ بسيط بالتحليل، جرب مرة ثانية ❤️")
+    except: pass
 def send_morning_analysis():
     try:
         lv = get_pivot_levels()
@@ -582,59 +582,6 @@ def get_rank(cnt):
     if cnt >= 30: return "بطل محبي 🔥"
     if cnt >= 7: return "محارب محبي ⚔️"
     return "عضو عائلة 🌱"
-# ===== كتلة محبي الجديدة - سريعة =====
-last_mohby_trend = {"trend": ""}
-def check_gold_new(force=False, target_chat=None):
-    def _send(t):
-        if target_chat: send_msg(target_chat, t)
-        else: send_to_all(t)
-    try:
-        price = get_gold_price()
-        r1 = round(price + 15, 2)
-        s1 = round(price - 15, 2)
-        r2 = round(price + 30, 2)
-        s2 = round(price - 30, 2)
-        if last_sent_price["price"] == 0:
-            trend = "عرضي"
-            trend_emoji = "🟡"
-        elif price > last_sent_price["price"] + 2:
-            trend = "صاعد"
-            trend_emoji = "🟢"
-        elif price < last_sent_price["price"] - 2:
-            trend = "نازل"
-            trend_emoji = "🔴"
-        else:
-            trend = last_sent_trend["trend"] if last_sent_trend["trend"] else "عرضي"
-            trend_emoji = "🟢" if trend == "صاعد" else "🔴" if trend == "نازل" else "🟡"
-        if trend == "نازل":
-            target_txt = f"هابط الى {s2:,.0f}"
-            pct_txt = "بيع 70% 🔴"
-            watch = "👀 راقب: منطقة البيع اقرب - السوق هابط"
-            liq = s1 - 5
-        elif trend == "صاعد":
-            target_txt = f"صاعد الى {r2:,.0f}"
-            pct_txt = "شراء 70% 🟢"
-            watch = "👀 راقب: منطقة الشراء اقرب - السوق صاعد"
-            liq = r1 + 5
-        else:
-            target_txt = f"متذبذب بين {s1:,.0f} - {r1:,.0f}"
-            pct_txt = "عرضي 50% 🟡"
-            watch = "👀 راقب: السوق عرضي - انتظر الكسر"
-            liq = s1
-        msg = f"👑 تحليل محبي 👑\nالذهب سوينغ: {price:,.0f} | {trend} {trend_emoji} | {target_txt}\n\n🔴 بيع: {r1:,.0f} | 🟢 شراء: {s1:,.0f}\n\n⚡ FVG: {s1:,.0f} - {r1:,.0f} | 💧 سيولة: {liq:,.0f}\n📊 {pct_txt}\n\n⚡ سكالب 5m:\n🟢 شراء: {s1:,.0f} - {s1+4:,.0f} | 🔴 بيع: {r1-4:,.0f} - {r1:,.0f}\n{watch}"
-        old = last_mohby_trend["trend"]
-        if old and old != trend and trend != "عرضي" and not target_chat:
-            _send(f"👑 تغير الترند 👑\n\nالذهب كان: {old}\nوصار: {trend}\nالحين: {price:,.2f}\n\nانتبهوا، السوق تغير، راقبوا المستويات\nمحبي معكم 👑")
-        _send(msg)
-        last_mohby_trend["trend"] = trend
-        last_sent_price["price"] = price
-        last_sent_trend["trend"] = trend
-    except Exception as e:
-        try:
-            p = get_gold_price()
-            _send(f"👑 تحليل محبي 👑\nالذهب الحين: {p:,.2f}\nالترند: عرضي ⚪\n\nراقبوا المستويات، محبي معكم 👑")
-        except: pass
-# ===== نهاية كتلة محبي =====
 def plan_loop():
     while True:
         try:
@@ -733,13 +680,6 @@ def webhook():
         last_seen[username] = datetime.utcnow() + timedelta(hours=3)
         if username in missed_sent: missed_sent.remove(username)
         save_state()
-        if low in ["تقرير", "التقرير", "التقرير الاسبوعي", "تقرير الاسبوعي", "تقرير اخبار", "تقرير الاسبوع"]:
-            send_weekly_report_to(chat_id); return "ok", 200
-        if low in ["تقرير يومي", "التقرير اليومي", "تقرير اليوم"]:
-            send_daily_report_to(chat_id); return "ok", 200
-        if low in ["تحليل", "التحليل", "تحليل الذهب", "تحليل اليوم"]:
-            send_msg(chat_id, "جاري التحليل... 👑")
-            check_gold_new(force=True, target_chat=chat_id); return "ok", 200
         is_new = username not in members
         if is_new:
             members[username] = {"count": 1}; cnt = 1; msg_count += 1; save_state(); send_msg(chat_id, JOIN_MSG.format(u=username), reply_to=msg_id); return "ok", 200
@@ -748,6 +688,12 @@ def webhook():
             if cnt in [7, 30, 100]: send_msg(chat_id, f"مبروك @{username} 👑\nصرت {get_rank(cnt)}", reply_to=msg_id)
         if any(x in low for x in ["كيف ادخل", "وين ادخل", "متى ادخل", "وين الدخول", "نقطة الدخول", "نقطه الدخول", "وين الستوب", "وين ستوب", "وين احط الستوب", "ستوب", "وين الهدف", "كم الهدف", "وين اخرج", "وين الخروج", "شرح", "اشرح", "اشرحلي", "ما فهمت", "خاص", "دورة", "دوره", "اشترك", "علمني", "تعلمني", "كيف اعرف التأكيد", "كيف اعرف التاكيد", "تاكيد", "تأكيد", "tp", "sl"]):
             send_private_reply(chat_id, username, msg_id); return "ok", 200
+        if low in ["تقرير", "التقرير", "التقرير الاسبوعي", "تقرير الاسبوعي", "تقرير اخبار", "تقرير الاسبوع"]:
+            send_weekly_report_to(chat_id); return "ok", 200
+        if low in ["تقرير يومي", "التقرير اليومي", "تقرير اليوم"]:
+            send_daily_report_to(chat_id); return "ok", 200
+        if low in ["تحليل", "التحليل", "تحليل الذهب", "تحليل اليوم"]:
+            check_gold_smart(force=True); return "ok", 200
         if low in ["صاعد", "نازل", "هابط", "هبوط", "صعود", "نزول", "فوق", "تحت"] and chat_id in gold_pred_active:
             if low in ["هابط", "هبوط", "نزول", "تحت"]: low = "نازل"
             if low in ["صعود", "فوق"]: low = "صاعد"
@@ -770,7 +716,7 @@ def webhook():
             ch = random.choice(CHALLENGES); challenge_active[chat_id] = ch; send_msg(chat_id, ch + "\n\nيلا يا عائلة، منو الاسرع؟", reply_to=msg_id); return "ok", 200
         if low in ["سؤال محبي", "سؤال", "/سؤال"]:
             dq = get_daily_question(); daily_active[chat_id] = dq; send_msg(chat_id, dq["q"], reply_to=msg_id); return "ok", 200
-        if low in ["اختبار", "اختبرني", "/اختبار", "درس"]:
+        if low in ["اختبار", "اختبرني", "/اختبار", "تحليل", "درس"]:
             q = random.choice(QUIZ); quiz_active[chat_id] = q; send_msg(chat_id, q["q"] + "\n\nاكتب أ أو ب أو ج", reply_to=msg_id); return "ok", 200
         if chat_id in daily_active and low in ["أ", "ا", "ب", "ج", "د"]:
             dq = daily_active[chat_id]; ans = "أ" if low == "ا" else low
