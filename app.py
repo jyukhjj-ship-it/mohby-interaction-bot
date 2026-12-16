@@ -66,57 +66,69 @@ def parse_event_time(raw):
     if not raw or "All" in raw or "Tentative" in raw or ":" not in raw: return None
     try: return datetime.strptime(raw, "%I:%M%p")
     except: return None
+EXCLUDE_NEWS = ["eia", "bond auction", "tips auction", "cftc", "positions", "gasoline stocks", "heating oil", "distillate", "crude oil inventories", "natural gas", "baker hughes", "api weekly"]
 def translate_news(title, country=""):
     t = (title or "").lower().strip()
+    if any(k in t for k in EXCLUDE_NEWS):
+        return None
     suffix = ""
     if "m/m" in t: suffix = " - شهري"
     elif "y/y" in t or "yoy" in t: suffix = " - سنوي"
     elif "q/q" in t: suffix = " - ربع سنوي"
+    elif "annualized" in t: suffix = " - سنوي"
     base = title
-    if "monetary policy summary" in t: base = "ملخص السياسة النقدية"
-    elif "eu economic summit" in t: base = "قمة الاتحاد الاوروبي الاقتصادية"
-    elif "employment change" in t: base = "تغير التوظيف"
+    if "continued jobless" in t or "continuing jobless" in t: base = "طلبات البطالة المستمرة"
+    elif "initial jobless" in t or "initial claims" in t: base = "طلبات البطالة الجديدة"
+    elif "unemployment claims" in t: base = "طلبات البطالة"
+    elif "jobless claims" in t: base = "طلبات البطالة"
     elif "unemployment rate" in t: base = "معدل البطالة"
-    elif "average earnings" in t: base = "متوسط الأجور"
-    elif "core ppi" in t: base = "اسعار المنتجين الاساسي"
-    elif "ppi" in t: base = "اسعار المنتجين"
+    elif "employment change" in t: base = "تغير التوظيف"
+    elif "non-farm" in t or "nonfarm" in t: base = "الوظائف - NFP"
+    elif "core pce" in t and "price index" in t: base = "التضخم PCE الاساسي"
+    elif "pce price index" in t: base = "التضخم PCE"
     elif "core cpi" in t: base = "التضخم الاساسي"
     elif "cpi" in t: base = "التضخم"
-    elif "non-farm" in t or "nonfarm" in t: base = "الوظائف - NFP"
-    elif "federal funds" in t: base = "الفيدرالي - قرار الفائدة"
-    elif "official bank rate" in t: base = "قرار الفائدة البريطاني"
-    elif "unemployment claims" in t: base = "طلبات البطالة"
-    elif "retail sales" in t: base = "مبيعات التجزئة"
+    elif "core ppi" in t: base = "اسعار المنتجين الاساسي"
+    elif "ppi" in t: base = "اسعار المنتجين"
+    elif "gdp price index" in t: base = "الناتج المحلي - مؤشر الاسعار"
     elif "gdp" in t: base = "الناتج المحلي"
-    elif "ism manufacturing" in t: base = "مؤشر مديري المشتريات الصناعي"
-    elif "ism services" in t: base = "مؤشر مديري المشتريات الخدمي"
-    elif "flash manufacturing" in t: base = "مؤشر مديري المشتريات - الصناعي"
-    elif "flash services" in t: base = "مؤشر مديري المشتريات - الخدمي"
-    elif "main refinancing rate" in t: base = "سعر إعادة التمويل - الأوروبي"
-    elif "ecb press conference" in t: base = "مؤتمر البنك الأوروبي"
-    elif "ecb monetary policy statement" in t: base = "بيان السياسة النقدية - الأوروبي"
-    elif "monetary policy statement" in t: base = "بيان السياسة النقدية"
-    elif "boj policy rate" in t: base = "قرار الفائدة الياباني"
-    elif "boj press conference" in t: base = "مؤتمر بنك اليابان"
-    elif "philly fed manufacturing" in t: base = "مؤشر فيلادلفيا الصناعي"
-    elif "revised uom consumer sentiment" in t: base = "ثقة المستهلك - ميشيغان"
-    elif "revised uom inflation expectations" in t: base = "توقعات التضخم - ميشيغان"
-    elif "uom consumer sentiment" in t: base = "ثقة المستهلك"
+    elif "retail sales" in t: base = "مبيعات التجزئة"
+    elif "philly fed" in t or "philadelphia fed" in t: base = "مؤشر فيلادلفيا الصناعي"
+    elif "pending home sales" in t: base = "مبيعات المنازل المعلقة"
     elif "existing home sales" in t: base = "مبيعات المنازل القائمة"
     elif "new home sales" in t: base = "مبيعات المنازل الجديدة"
+    elif "personal income" in t: base = "الدخل الشخصي"
+    elif "personal spending" in t: base = "الانفاق الشخصي"
+    elif "personal consumption" in t: base = "الاستهلاك الشخصي"
     elif "building permits" in t: base = "تصاريح البناء"
     elif "housing starts" in t: base = "بدء بناء المنازل"
-    elif "consumer confidence" in t: base = "ثقة المستهلك"
+    elif "core durable" in t: base = "طلبات السلع المعمرة الاساسية"
     elif "durable goods" in t: base = "طلبات السلع المعمرة"
     elif "trade balance" in t: base = "الميزان التجاري"
     elif "current account" in t: base = "الحساب الجاري"
     elif "industrial production" in t: base = "الانتاج الصناعي"
+    elif "consumer confidence" in t: base = "ثقة المستهلك"
+    elif "uom consumer sentiment" in t or "michigan consumer sentiment" in t: base = "ثقة المستهلك - ميشيغان"
+    elif "uom inflation" in t or "michigan inflation" in t: base = "توقعات التضخم - ميشيغان"
+    elif "ism manufacturing" in t: base = "مؤشر مديري المشتريات الصناعي"
+    elif "ism services" in t: base = "مؤشر مديري المشتريات الخدمي"
     elif "services pmi" in t: base = "مؤشر مديري المشتريات الخدمي"
     elif "manufacturing pmi" in t: base = "مؤشر مديري المشتريات الصناعي"
     elif "composite pmi" in t: base = "مؤشر مديري المشتريات المركب"
-    elif "jobless claims" in t: base = "طلبات البطالة"
-    elif "crude oil inventories" in t: base = "مخزون النفط الخام"
+    elif "federal funds" in t: base = "الفيدرالي - قرار الفائدة"
     elif "fomc" in t: base = "اجتماع الفيدرالي"
+    elif "official bank rate" in t: base = "قرار الفائدة البريطاني"
+    elif "boj policy rate" in t or "boj interest rate" in t: base = "قرار الفائدة الياباني"
+    elif "boj press conference" in t: base = "مؤتمر بنك اليابان"
+    elif "boj monetary policy meeting minutes" in t: base = "محضر اجتماع بنك اليابان"
+    elif "main refinancing rate" in t: base = "سعر إعادة التمويل - الأوروبي"
+    elif "ecb press conference" in t: base = "مؤتمر البنك الأوروبي"
+    elif "ecb monetary policy statement" in t: base = "بيان السياسة النقدية - الأوروبي"
+    elif "monetary policy summary" in t: base = "ملخص السياسة النقدية"
+    elif "monetary policy statement" in t: base = "بيان السياسة النقدية"
+    elif "flash manufacturing" in t: base = "مؤشر مديري المشتريات - الصناعي"
+    elif "flash services" in t: base = "مؤشر مديري المشتريات - الخدمي"
+    elif "average earnings" in t: base = "متوسط الأجور"
     elif "pmi" in t: base = "مؤشر مديري المشتريات"
     if country: return f"{country} - {base}{suffix}"
     return f"{base}{suffix}"
@@ -190,9 +202,9 @@ def parse_ff_datetime(e):
                 return dt_utc.astimezone(MAKKAH_TZ).replace(tzinfo=None)
         except: pass
     return None
-def get_all_news():
+def get_all_news(force_fresh=False):
     global _ff_cache
-    if _ff_cache["time"] and (datetime.utcnow() - _ff_cache["time"]).total_seconds() < 60 and _ff_cache["raw"]:
+    if not force_fresh and _ff_cache["time"] and (datetime.utcnow() - _ff_cache["time"]).total_seconds() < 10 and _ff_cache["raw"]:
         raw_all = _ff_cache["raw"]
     else:
         raw_all = []
@@ -255,41 +267,43 @@ def get_all_news():
             period = "صباحا" if h < 12 else "عصرا" if h < 15 else "مساء"
             time_str = dt_makkah.strftime("%I:%M") + f" {period}"
             title = translate_news(orig, country)
+            if title is None: continue
             stars = "⭐⭐⭐" if impact == "High" else "⭐⭐"
             out.append({"date_str": date_str, "title": title, "time_str": time_str, "stars": stars, "dt": dt_makkah, "country": country, "date_key": str(d_makkah), "actual": e.get("actual") or "", "forecast": e.get("forecast") or e.get("forecastValue") or "", "previous": e.get("previous") or ""})
         except: continue
     out.sort(key=lambda x: x["dt"])
     return out
-def get_today_news():
+def get_today_news(force_fresh=False):
     now = datetime.utcnow() + timedelta(hours=3)
     out = []
-    for x in get_all_news():
+    for x in get_all_news(force_fresh=force_fresh):
         if x["dt"].date() != now.date(): continue
         out.append((x["dt"], x["title"], x["stars"], x.get("actual",""), x.get("forecast",""), x.get("previous","")))
     return out
 def build_news_text(items):
     grouped = {}
-    order = []
-    for x in sorted(items, key=lambda y: y["dt"]):
+    for x in items:
         k = (x["date_key"], x["date_str"])
         if k not in grouped:
             grouped[k] = []
-            order.append(k)
+        if any(y["time_str"] == x["time_str"] and y["title"] == x["title"] for y in grouped[k]):
+            continue
         grouped[k].append(x)
     lines = []
-    for k in order:
+    for k in sorted(grouped.keys(), key=lambda z: z[0]):
         lines.append(f"📅 {k[1]}")
-        for x in [y for y in grouped[k] if y["stars"] == "⭐⭐⭐"]:
+        day_items = sorted(grouped[k], key=lambda y: y["dt"])
+        for x in [y for y in day_items if y["stars"] == "⭐⭐⭐"]:
             lines.append(f"{x['stars']} | {x['time_str']}")
             lines.append(f"{x['title']}")
             lines.append("")
-        for x in [y for y in grouped[k] if y["stars"] == "⭐⭐"]:
+        for x in [y for y in day_items if y["stars"] == "⭐⭐"]:
             lines.append(f"{x['stars']} | {x['time_str']}")
             lines.append(f"{x['title']}")
             lines.append("")
     return "\n".join(lines) if lines else "ما فيه اخبار\n"
 def check_news_alert():
-    news = get_today_news()
+    news = get_today_news(force_fresh=True)
     now = datetime.utcnow() + timedelta(hours=3)
     for dt, title, stars, actual, forecast, previous in news:
         diff = (dt - now).total_seconds() / 60
@@ -307,14 +321,20 @@ def check_news_alert():
             send_to_all(f"خلص الخبر يا عائلتي الحلوة 👑❤️\n\n{title} خلص\n\nشفتوا؟ انا قلت لكم انتظروا، عشان احبكم\nالحين السوق بيهدى، تعالوا نحلل مع بعض بهدوء\n\nمحبي معكم دايم ❤️👑")
             sent_today.add(f"news-after-{dt}-{title}")
 def send_weekly_report_to(chat_id):
-    all_n = get_all_news()
+    all_n = get_all_news(force_fresh=True)
     if not all_n:
         global _ff_cache
         _ff_cache = {"time": None, "raw": []}
-        all_n = get_all_news()
+        all_n = get_all_news(force_fresh=True)
     try: requests.post(f"https://api.telegram.org/bot{BOT_TOKEN}/sendPhoto", json={"chat_id": chat_id, "photo": WEEKLY_PHOTO, "caption": "📊 التقرير الأسبوعي الملكي\nبتوقيت مكة"}, timeout=15)
     except: pass
     time.sleep(1)
+    try:
+        now = datetime.utcnow() + timedelta(hours=3)
+        today = now.date()
+        end = today + timedelta(days=7)
+        all_n = [x for x in all_n if today <= x["dt"].date() <= end]
+    except: pass
     if not all_n:
         txt = "عائلة محبي - التقرير الأسبوعي الملكي\n\nبتوقيت مكة المكرمة\n----------------\n\nهالاسبوع ما توجد اخبار قوية ولا وسط يا عائلة\n\nالسوق هادي هالاسبوع، حلل وتوكل على ربنا\nلا تستعجل، ولا تتهور، محبي معكم\n\nانت بعائلة محبي، انت بامان\n@Lovers6777\n" + CHANNEL_LINK
         try: requests.post(f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage", json={"chat_id": chat_id, "text": txt}, timeout=10)
@@ -332,11 +352,11 @@ def send_daily_report_to(chat_id):
         months_ar = {1:"يناير",2:"فبراير",3:"مارس",4:"ابريل",5:"مايو",6:"يونيو",7:"يوليو",8:"اغسطس",9:"سبتمبر",10:"اكتوبر",11:"نوفمبر",12:"ديسمبر"}
         day = days_ar.get(now.strftime("%A"), now.strftime("%A"))
         date_str = f"{day} {now.day} {months_ar[now.month]}"
-        all_n = get_all_news()
+        all_n = get_all_news(force_fresh=True)
         if not all_n:
             global _ff_cache
             _ff_cache = {"time": None, "raw": []}
-            all_n = get_all_news()
+            all_n = get_all_news(force_fresh=True)
         today_list = [x for x in all_n if x["dt"].date() == now.date()][:12]
         if not today_list:
             txt = f"عائلة محبي - التقرير اليومي\n\n{date_str}\nبتوقيت مكة\n----------------\n\nاليوم ما توجد اخبار قوية ولا وسط يا عائلة\n\nالسوق هادي اليوم، حلل وتوكل على ربنا\nلا تستعجل، ولا تتهور\nرزقك مكتوب، وربنا معك\n\nمحبي معكم، وعائلة محبي معكم\n\nانت بعائلة محبي، انت بامان\n@Lovers6777"
@@ -449,25 +469,23 @@ def get_trend_txt(price):
     if last_sent_trend["trend"] == "صاعد": return "صاعد 🟢📈"
     if last_sent_trend["trend"] == "نازل": return "نازل 🔴📉"
     return "عرضي ⚪"
-def check_gold_smart(force=False):
+def check_gold_smart(force=False, target_chat=None):
     try:
-        if force:
-            now_ts = time.time()
-            if now_ts - last_analysis_sent["time"] < 120:
-                return
-            last_analysis_sent["time"] = now_ts
         lv = get_pivot_levels()
         price = lv["price"]
+        def _send(t):
+            if target_chat: send_msg(target_chat, t)
+            else: send_to_all(t)
         if last_sent_price["price"] == 0:
             last_sent_price["price"] = price
             last_sent_trend["trend"] = "عرضي"
-            if force: send_to_all(f"👑 تحليل محبي 👑\n\nالذهب الحين: {fmt_price(price)}\nالترند: عرضي ⚪\n\n🔴 مقاومة 2: {fmt_price(lv['r2'])}\n🔴 مقاومة 1: {fmt_price(lv['r1'])}\n\n🟢 دعم 1: {fmt_price(lv['s1'])}\n🟢 دعم 2: {fmt_price(lv['s2'])}\n\nراقبوا المستويات، لا تستعجلون ❤️\nمحبي معكم 👑")
+            if force: _send(f"👑 تحليل محبي 👑\n\nالذهب الحين: {fmt_price(price)}\nالترند: عرضي ⚪\n\n🔴 مقاومة 2: {fmt_price(lv['r2'])}\n🔴 مقاومة 1: {fmt_price(lv['r1'])}\n\n🟢 دعم 1: {fmt_price(lv['s1'])}\n🟢 دعم 2: {fmt_price(lv['s2'])}\n\nراقبوا المستويات، لا تستعجلون ❤️\nمحبي معكم 👑")
             return
         diff = price - last_sent_price["price"]
         trend = get_trend_now(price)
         trend_txt = get_trend_txt(price)
         if force:
-            send_to_all(f"👑 تحليل محبي 👑\n\nالذهب الحين: {fmt_price(price)}\nالترند: {trend_txt}\n\n🔴 مقاومة 2: {fmt_price(lv['r2'])}\n🔴 مقاومة 1: {fmt_price(lv['r1'])}\n\n🟢 دعم 1: {fmt_price(lv['s1'])}\n🟢 دعم 2: {fmt_price(lv['s2'])}\n\nراقبوا المستويات، لا تستعجلون ❤️\nمحبي معكم 👑")
+            _send(f"👑 تحليل محبي 👑\n\nالذهب الحين: {fmt_price(price)}\nالترند: {trend_txt}\n\n🔴 مقاومة 2: {fmt_price(lv['r2'])}\n🔴 مقاومة 1: {fmt_price(lv['r1'])}\n\n🟢 دعم 1: {fmt_price(lv['s1'])}\n🟢 دعم 2: {fmt_price(lv['s2'])}\n\nراقبوا المستويات، لا تستعجلون ❤️\nمحبي معكم 👑")
             last_sent_price["price"] = price
             return
         if abs(diff) >= 10:
@@ -481,7 +499,8 @@ def check_gold_smart(force=False):
         if trend != last_sent_trend["trend"] and trend != "عرضي":
             msg = f"👑 تغير الترند 👑\n\nالذهب كان: {last_sent_trend['trend']}\nوصار: {trend}\nالحين: {fmt_price(price)}\n\nانتبهوا، السوق تغير، راقبوا المستويات\nمحبي معكم 👑"
             send_to_all(msg); last_sent_trend["trend"] = trend; last_sent_price["price"] = price; return
-    except: pass
+    except Exception as e:
+        if target_chat: send_msg(target_chat, f"👑 تحليل محبي 👑\nالذهب الحين: {fmt_price(get_gold_price())}\nصار خطأ بسيط بالتحليل، جرب مرة ثانية ❤️")
 def send_morning_analysis():
     try:
         lv = get_pivot_levels()
@@ -582,6 +601,57 @@ def get_rank(cnt):
     if cnt >= 30: return "بطل محبي 🔥"
     if cnt >= 7: return "محارب محبي ⚔️"
     return "عضو عائلة 🌱"
+last_mohby_trend = {"trend": ""}
+def check_gold_new(force=False, target_chat=None):
+    def _send(t):
+        if target_chat: send_msg(target_chat, t)
+        else: send_to_all(t)
+    try:
+        price = get_gold_price()
+        r1 = round(price + 15, 2)
+        s1 = round(price - 15, 2)
+        r2 = round(price + 30, 2)
+        s2 = round(price - 30, 2)
+        if last_sent_price["price"] == 0:
+            trend = "عرضي"
+            trend_emoji = "🟡"
+        elif price > last_sent_price["price"] + 2:
+            trend = "صاعد"
+            trend_emoji = "🟢"
+        elif price < last_sent_price["price"] - 2:
+            trend = "نازل"
+            trend_emoji = "🔴"
+        else:
+            trend = last_sent_trend["trend"] if last_sent_trend["trend"] else "عرضي"
+            trend_emoji = "🟢" if trend == "صاعد" else "🔴" if trend == "نازل" else "🟡"
+        if trend == "نازل":
+            target_txt = f"هابط الى {s2:,.0f}"
+            pct_txt = "بيع 70% 🔴"
+            watch = "👀 راقب: منطقة البيع اقرب - السوق هابط"
+            liq = s1 - 5
+        elif trend == "صاعد":
+            target_txt = f"صاعد الى {r2:,.0f}"
+            pct_txt = "شراء 70% 🟢"
+            watch = "👀 راقب: منطقة الشراء اقرب - السوق صاعد"
+            liq = r1 + 5
+        else:
+            target_txt = f"متذبذب بين {s1:,.0f} - {r1:,.0f}"
+            pct_txt = "عرضي 50% 🟡"
+            watch = "👀 راقب: السوق عرضي - انتظر الكسر"
+            liq = s1
+        msg = f"👑 تحليل محبي 👑\nالذهب سوينغ: {price:,.0f} | {trend} {trend_emoji} | {target_txt}\n\n🔴 بيع: {r1:,.0f} | 🟢 شراء: {s1:,.0f}\n\n⚡ FVG: {s1:,.0f} - {r1:,.0f} | 💧 سيولة: {liq:,.0f}\n📊 {pct_txt}\n\n⚡ سكالب 5m:\n🟢 شراء: {s1:,.0f} - {s1+4:,.0f} | 🔴 بيع: {r1-4:,.0f} - {r1:,.0f}\n{watch}"
+        old = last_mohby_trend["trend"]
+        if old and old != trend and trend != "عرضي" and not target_chat:
+            _send(f"👑 تغير الترند 👑\n\nالذهب كان: {old}\nوصار: {trend}\nالحين: {price:,.2f}\n\nانتبهوا، السوق تغير، راقبوا المستويات\nمحبي معكم 👑")
+        _send(msg)
+        last_mohby_trend["trend"] = trend
+        last_sent_price["price"] = price
+        last_sent_trend["trend"] = trend
+    except Exception as e:
+        try:
+            p = get_gold_price()
+            _send(f"👑 تحليل محبي 👑\nالذهب الحين: {p:,.2f}\nالترند: عرضي ⚪\n\nراقبوا المستويات، محبي معكم 👑")
+        except: pass
 def plan_loop():
     while True:
         try:
@@ -680,6 +750,13 @@ def webhook():
         last_seen[username] = datetime.utcnow() + timedelta(hours=3)
         if username in missed_sent: missed_sent.remove(username)
         save_state()
+        if low in ["تقرير", "التقرير", "التقرير الاسبوعي", "تقرير الاسبوعي", "تقرير اخبار", "تقرير الاسبوع"]:
+            send_weekly_report_to(chat_id); return "ok", 200
+        if low in ["تقرير يومي", "التقرير اليومي", "تقرير اليوم"]:
+            send_daily_report_to(chat_id); return "ok", 200
+        if low in ["تحليل", "التحليل", "تحليل الذهب", "تحليل اليوم"]:
+            send_msg(chat_id, "جاري التحليل... 👑")
+            check_gold_new(force=True, target_chat=chat_id); return "ok", 200
         is_new = username not in members
         if is_new:
             members[username] = {"count": 1}; cnt = 1; msg_count += 1; save_state(); send_msg(chat_id, JOIN_MSG.format(u=username), reply_to=msg_id); return "ok", 200
@@ -688,12 +765,6 @@ def webhook():
             if cnt in [7, 30, 100]: send_msg(chat_id, f"مبروك @{username} 👑\nصرت {get_rank(cnt)}", reply_to=msg_id)
         if any(x in low for x in ["كيف ادخل", "وين ادخل", "متى ادخل", "وين الدخول", "نقطة الدخول", "نقطه الدخول", "وين الستوب", "وين ستوب", "وين احط الستوب", "ستوب", "وين الهدف", "كم الهدف", "وين اخرج", "وين الخروج", "شرح", "اشرح", "اشرحلي", "ما فهمت", "خاص", "دورة", "دوره", "اشترك", "علمني", "تعلمني", "كيف اعرف التأكيد", "كيف اعرف التاكيد", "تاكيد", "تأكيد", "tp", "sl"]):
             send_private_reply(chat_id, username, msg_id); return "ok", 200
-        if low in ["تقرير", "التقرير", "التقرير الاسبوعي", "تقرير الاسبوعي", "تقرير اخبار", "تقرير الاسبوع"]:
-            send_weekly_report_to(chat_id); return "ok", 200
-        if low in ["تقرير يومي", "التقرير اليومي", "تقرير اليوم"]:
-            send_daily_report_to(chat_id); return "ok", 200
-        if low in ["تحليل", "التحليل", "تحليل الذهب", "تحليل اليوم"]:
-            check_gold_smart(force=True); return "ok", 200
         if low in ["صاعد", "نازل", "هابط", "هبوط", "صعود", "نزول", "فوق", "تحت"] and chat_id in gold_pred_active:
             if low in ["هابط", "هبوط", "نزول", "تحت"]: low = "نازل"
             if low in ["صعود", "فوق"]: low = "صاعد"
@@ -716,7 +787,7 @@ def webhook():
             ch = random.choice(CHALLENGES); challenge_active[chat_id] = ch; send_msg(chat_id, ch + "\n\nيلا يا عائلة، منو الاسرع؟", reply_to=msg_id); return "ok", 200
         if low in ["سؤال محبي", "سؤال", "/سؤال"]:
             dq = get_daily_question(); daily_active[chat_id] = dq; send_msg(chat_id, dq["q"], reply_to=msg_id); return "ok", 200
-        if low in ["اختبار", "اختبرني", "/اختبار", "تحليل", "درس"]:
+        if low in ["اختبار", "اختبرني", "/اختبار", "درس"]:
             q = random.choice(QUIZ); quiz_active[chat_id] = q; send_msg(chat_id, q["q"] + "\n\nاكتب أ أو ب أو ج", reply_to=msg_id); return "ok", 200
         if chat_id in daily_active and low in ["أ", "ا", "ب", "ج", "د"]:
             dq = daily_active[chat_id]; ans = "أ" if low == "ا" else low
