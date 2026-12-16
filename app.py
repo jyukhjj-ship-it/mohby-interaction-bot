@@ -433,7 +433,6 @@ def fmt_price(p):
 last_sent_price = {"price": 0}
 last_sent_trend = {"trend": ""}
 last_analysis_sent = {"time": 0}
-last_mohby_trend = {"trend": ""}
 def get_pivot_levels():
     price = get_gold_price()
     return {"price": price, "r2": round(price + 30, 2), "r1": round(price + 15, 2), "s1": round(price - 15, 2), "s2": round(price - 30, 2)}
@@ -583,7 +582,9 @@ def get_rank(cnt):
     if cnt >= 30: return "بطل محبي 🔥"
     if cnt >= 7: return "محارب محبي ⚔️"
     return "عضو عائلة 🌱"
-# ===== كتلة محبي الجديدة - آمنة - بعد كل المتغيرات =====
+# ===== كتلة محبي الجديدة - معزولة تماما =====
+last_mohby_trend = {"trend": ""}
+last_mohby_time = {"time": 0}
 def get_4h_candles():
     try:
         r = requests.get("https://query1.finance.yahoo.com/v8/finance/chart/XAUUSD=X?interval=1h&range=60d", timeout=10, headers={"User-Agent": "Mozilla/5.0"})
@@ -644,8 +645,8 @@ def check_gold_new(force=False):
     try:
         if force:
             now_ts = time.time()
-            if now_ts - last_analysis_sent["time"] < 120: return
-            last_analysis_sent["time"] = now_ts
+            if now_ts - last_mohby_time["time"] < 120: return
+            last_mohby_time["time"] = now_ts
         data = get_4h_candles()
         if not data: return
         price = get_gold_price()
@@ -785,6 +786,13 @@ def webhook():
         last_seen[username] = datetime.utcnow() + timedelta(hours=3)
         if username in missed_sent: missed_sent.remove(username)
         save_state()
+        # اصلاح: التقرير والتحليل قبل الترحيب - عشان يشتغل حتى لو اول مرة
+        if low in ["تقرير", "التقرير", "التقرير الاسبوعي", "تقرير الاسبوعي", "تقرير اخبار", "تقرير الاسبوع"]:
+            send_weekly_report_to(chat_id); return "ok", 200
+        if low in ["تقرير يومي", "التقرير اليومي", "تقرير اليوم"]:
+            send_daily_report_to(chat_id); return "ok", 200
+        if low in ["تحليل", "التحليل", "تحليل الذهب", "تحليل اليوم"]:
+            check_gold_new(force=True); return "ok", 200
         is_new = username not in members
         if is_new:
             members[username] = {"count": 1}; cnt = 1; msg_count += 1; save_state(); send_msg(chat_id, JOIN_MSG.format(u=username), reply_to=msg_id); return "ok", 200
@@ -793,12 +801,6 @@ def webhook():
             if cnt in [7, 30, 100]: send_msg(chat_id, f"مبروك @{username} 👑\nصرت {get_rank(cnt)}", reply_to=msg_id)
         if any(x in low for x in ["كيف ادخل", "وين ادخل", "متى ادخل", "وين الدخول", "نقطة الدخول", "نقطه الدخول", "وين الستوب", "وين ستوب", "وين احط الستوب", "ستوب", "وين الهدف", "كم الهدف", "وين اخرج", "وين الخروج", "شرح", "اشرح", "اشرحلي", "ما فهمت", "خاص", "دورة", "دوره", "اشترك", "علمني", "تعلمني", "كيف اعرف التأكيد", "كيف اعرف التاكيد", "تاكيد", "تأكيد", "tp", "sl"]):
             send_private_reply(chat_id, username, msg_id); return "ok", 200
-        if low in ["تقرير", "التقرير", "التقرير الاسبوعي", "تقرير الاسبوعي", "تقرير اخبار", "تقرير الاسبوع"]:
-            send_weekly_report_to(chat_id); return "ok", 200
-        if low in ["تقرير يومي", "التقرير اليومي", "تقرير اليوم"]:
-            send_daily_report_to(chat_id); return "ok", 200
-        if low in ["تحليل", "التحليل", "تحليل الذهب", "تحليل اليوم"]:
-            check_gold_new(force=True); return "ok", 200
         if low in ["صاعد", "نازل", "هابط", "هبوط", "صعود", "نزول", "فوق", "تحت"] and chat_id in gold_pred_active:
             if low in ["هابط", "هبوط", "نزول", "تحت"]: low = "نازل"
             if low in ["صعود", "فوق"]: low = "صاعد"
