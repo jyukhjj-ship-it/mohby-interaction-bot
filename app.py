@@ -120,6 +120,37 @@ def translate_news(title, country=""):
     elif "pmi" in t: base = "مؤشر مديري المشتريات"
     if country: return f"{country} - {base}{suffix}"
     return f"{base}{suffix}"
+def parse_num(v):
+    try:
+        s = str(v).strip().replace("%","").replace(",","").replace("K","").replace("M","")
+        if s == "" or s.lower() in ["-","n/a","na"]: return None
+        return float(s)
+    except: return None
+def get_news_result_text(title, actual, forecast, previous):
+    a = parse_num(actual); f = parse_num(forecast)
+    lines = []
+    if previous not in [None, ""]:
+        lines.append(f"السابق: {previous}")
+    if forecast not in [None, ""]:
+        lines.append(f"التقدير: {forecast}")
+    if actual not in [None, ""]:
+        lines.append(f"الحالي: {actual}")
+    if a is None or f is None:
+        return "\n".join(lines) if lines else ""
+    tl = (title or "").lower()
+    inverse = any(k in tl for k in ["unemployment", "jobless", "claims", "البطالة"])
+    diff = a - f
+    if abs(diff) < 0.0001:
+        res = "النتيجة: مثل التقدير ⚪\nيعني محايد للدولار"
+    else:
+        is_positive = (diff > 0) if not inverse else (diff < 0)
+        if is_positive:
+            res = "النتيجة: إيجابي للدولار 🟢\nيعني سلبي للذهب 🔴"
+        else:
+            res = "النتيجة: سلبي للدولار 🔴\nيعني إيجابي للذهب 🟢"
+    if lines:
+        return "\n".join(lines) + "\n\n" + res
+    return res
 _ff_cache = {"time": None, "raw": []}
 def parse_ff_datetime(e):
     for key in ["datetimeUtc", "datetime", "dateTime", "date", "dateUtc"]:
@@ -161,7 +192,7 @@ def parse_ff_datetime(e):
     return None
 def get_all_news():
     global _ff_cache
-    if _ff_cache["time"] and (datetime.utcnow() - _ff_cache["time"]).total_seconds() < 3600 and _ff_cache["raw"]:
+    if _ff_cache["time"] and (datetime.utcnow() - _ff_cache["time"]).total_seconds() < 60 and _ff_cache["raw"]:
         raw_all = _ff_cache["raw"]
     else:
         raw_all = []
@@ -182,7 +213,7 @@ def get_all_news():
                             if t_us is None: continue
                             d = datetime.strptime(ev.findtext("date"), "%m-%d-%Y").date()
                             dt_makkah = datetime.combine(d, t_us.time()).replace(tzinfo=timezone.utc).astimezone(MAKKAH_TZ).replace(tzinfo=None)
-                            raw_all.append({"country": ev.findtext("country"), "impact": ev.findtext("impact"), "title": ev.findtext("title"), "_dt_makkah": dt_makkah})
+                            raw_all.append({"country": ev.findtext("country"), "impact": ev.findtext("impact"), "title": ev.findtext("title"), "_dt_makkah": dt_makkah, "actual": ev.findtext("actual"), "forecast": ev.findtext("forecast"), "previous": ev.findtext("previous")})
                         except: continue
                 except: pass
         if raw_all: _ff_cache = {"time": datetime.utcnow(), "raw": raw_all}
@@ -233,9 +264,8 @@ def get_today_news():
     now = datetime.utcnow() + timedelta(hours=3)
     out = []
     for x in get_all_news():
-        if x["stars"] != "⭐⭐⭐": continue
         if x["dt"].date() != now.date(): continue
-        out.append((x["dt"], x["title"]))
+        out.append((x["dt"], x["title"], x["stars"], x.get("actual",""), x.get("forecast",""), x.get("previous","")))
     return out
 def build_news_text(items):
     grouped = {}
@@ -261,13 +291,20 @@ def build_news_text(items):
 def check_news_alert():
     news = get_today_news()
     now = datetime.utcnow() + timedelta(hours=3)
-    for dt, title in news:
+    for dt, title, stars, actual, forecast, previous in news:
         diff = (dt - now).total_seconds() / 60
+        label = "قوي" if stars == "⭐⭐⭐" else "وسط"
         if 25 <= diff <= 35 and f"news-{dt}-{title}" not in sent_today:
-            send_to_all(f"حبيبي يا عائلة، اسمعوني زين 👑❤️\n\nباقي نص ساعة بس على خبر قوي\n\nالخبر: {title}\nالوقت: اليوم الساعة {dt.strftime('%I:%M %p')}\n\nانا اقولكم هالكلام لاني احبكم واخاف عليكم والله\nلا تدخلون الحين، لا تتهورون\nانتظروا، انا معكم، انا جنبكم\n\nاللي يحبني يسمع كلامي، لا تدخل قبل الخبر\nفلوسك غالية علي، وانت اغلى من الفلوس عندي ❤️\n\nخلكم معي، وبعد الخبر بندخل نظيف مع بعض 👑")
+            send_to_all(f"حبيبي يا عائلة، اسمعوني زين 👑❤️\n\nباقي نص ساعة بس على خبر {label}\n\n{stars} | الخبر: {title}\nالوقت: اليوم الساعة {dt.strftime('%I:%M %p')}\n\nلا تدخلون الحين، انتظروا، انا معكم ❤️\nمحبي معكم 👑")
             sent_today.add(f"news-{dt}-{title}")
+        if 0 <= diff <= 1 and f"news-result-{dt}-{title}" not in sent_today:
+            if not actual:
+                continue
+            sent_today.add(f"news-result-{dt}-{title}")
+            res_txt = get_news_result_text(title, actual, forecast, previous)
+            send_to_all(f"👑 نتيجة الخبر - بنفس الدقيقة 👑\n\n{stars} | {title}\n\n{res_txt}\n\nيا عائلة، لا تستعجلون، انتظروا شمعة تأكيد\nمحبي معكم 👑")
         if -15 <= diff <= -5 and f"news-after-{dt}-{title}" not in sent_today:
-            send_to_all(f"خلص الخبر يا عائلتي الحلوة 👑❤️\n\n{title} خلص\n\nشفتوا؟ انا قلت لكم انتظروا، عشان احبكم\nالحين السوق بيهدى، تعالوا نحلل مع بعض بهدوء\n\nانا معكم، لا تخافون، عائلتكم معكم\nلا تستعجلون، محبي معكم دايم ❤️👑")
+            send_to_all(f"خلص الخبر يا عائلتي الحلوة 👑❤️\n\n{title} خلص\n\nشفتوا؟ انا قلت لكم انتظروا، عشان احبكم\nالحين السوق بيهدى، تعالوا نحلل مع بعض بهدوء\n\nمحبي معكم دايم ❤️👑")
             sent_today.add(f"news-after-{dt}-{title}")
 def send_weekly_report_to(chat_id):
     all_n = get_all_news()
@@ -601,7 +638,7 @@ def plan_loop():
                 sent_today.add(f"{now.date()}-{now.hour}-{now.minute}-smart")
             check_news_alert()
         except: pass
-        time.sleep(20)
+        time.sleep(10)
 threading.Thread(target=plan_loop, daemon=True).start()
 @app.route("/webhook", methods=["POST"])
 def webhook():
