@@ -204,31 +204,44 @@ def parse_ff_datetime(e):
     return None
 def get_all_news(force_fresh=False):
     global _ff_cache
-    if not force_fresh and _ff_cache["time"] and (datetime.utcnow() - _ff_cache["time"]).total_seconds() < 10 and _ff_cache["raw"]:
-        raw_all = _ff_cache["raw"]
-    else:
-        raw_all = []
-        for url in ["https://nfs.faireconomy.media/ff_calendar_thisweek.json", "https://nfs.faireconomy.media/ff_calendar_nextweek.json"]:
+    now_utc = datetime.utcnow()
+    # حماية من الحظر: عادي كل 3 دقايق، و force كل دقيقة بس
+    # اذا الكاش موجود ورجعنا قريب، نستخدم القديم ولا نمسحه
+    if _ff_cache["time"] and _ff_cache["raw"]:
+        elapsed = (now_utc - _ff_cache["time"]).total_seconds()
+        if not force_fresh and elapsed < 180:
+            return _parse_news_list(_ff_cache["raw"])
+        if force_fresh and elapsed < 60:
+            return _parse_news_list(_ff_cache["raw"])
+    raw_all = []
+    for url in ["https://nfs.faireconomy.media/ff_calendar_thisweek.json", "https://nfs.faireconomy.media/ff_calendar_nextweek.json"]:
+        try:
+            r = requests.get(url, timeout=10, headers={"User-Agent": "Mozilla/5.0"})
+            if r.status_code == 200 and isinstance(r.json(), list): raw_all.extend(r.json())
+        except: pass
+    if not raw_all:
+        for url in ["https://nfs.faireconomy.media/ff_calendar_thisweek.xml", "https://nfs.faireconomy.media/ff_calendar_nextweek.xml"]:
             try:
                 r = requests.get(url, timeout=10, headers={"User-Agent": "Mozilla/5.0"})
-                if r.status_code == 200 and isinstance(r.json(), list): raw_all.extend(r.json())
+                if r.status_code != 200: continue
+                root = ET.fromstring(r.content)
+                for ev in root.findall("event"):
+                    try:
+                        t_us = parse_event_time(ev.findtext("time"))
+                        if t_us is None: continue
+                        d = datetime.strptime(ev.findtext("date"), "%m-%d-%Y").date()
+                        dt_makkah = datetime.combine(d, t_us.time()).replace(tzinfo=timezone.utc).astimezone(MAKKAH_TZ).replace(tzinfo=None)
+                        raw_all.append({"country": ev.findtext("country"), "impact": ev.findtext("impact"), "title": ev.findtext("title"), "_dt_makkah": dt_makkah, "actual": ev.findtext("actual"), "forecast": ev.findtext("forecast"), "previous": ev.findtext("previous")})
+                    except: continue
             except: pass
-        if not raw_all:
-            for url in ["https://nfs.faireconomy.media/ff_calendar_thisweek.xml", "https://nfs.faireconomy.media/ff_calendar_nextweek.xml"]:
-                try:
-                    r = requests.get(url, timeout=10, headers={"User-Agent": "Mozilla/5.0"})
-                    if r.status_code != 200: continue
-                    root = ET.fromstring(r.content)
-                    for ev in root.findall("event"):
-                        try:
-                            t_us = parse_event_time(ev.findtext("time"))
-                            if t_us is None: continue
-                            d = datetime.strptime(ev.findtext("date"), "%m-%d-%Y").date()
-                            dt_makkah = datetime.combine(d, t_us.time()).replace(tzinfo=timezone.utc).astimezone(MAKKAH_TZ).replace(tzinfo=None)
-                            raw_all.append({"country": ev.findtext("country"), "impact": ev.findtext("impact"), "title": ev.findtext("title"), "_dt_makkah": dt_makkah, "actual": ev.findtext("actual"), "forecast": ev.findtext("forecast"), "previous": ev.findtext("previous")})
-                        except: continue
-                except: pass
-        if raw_all: _ff_cache = {"time": datetime.utcnow(), "raw": raw_all}
+    # مهم: اذا رجع فاضي، لا نمسح القديم، نستخدم القديم
+    if raw_all:
+        _ff_cache = {"time": now_utc, "raw": raw_all}
+        return _parse_news_list(raw_all)
+    elif _ff_cache["raw"]:
+        return _parse_news_list(_ff_cache["raw"])
+    return []
+def _parse_news_list(raw_all):
     days_ar = {"Monday":"الاثنين","Tuesday":"الثلاثاء","Wednesday":"الاربعاء","Thursday":"الخميس","Friday":"الجمعة","Saturday":"السبت","Sunday":"الاحد"}
     months_ar = {1:"يناير",2:"فبراير",3:"مارس",4:"ابريل",5:"مايو",6:"يونيو",7:"يوليو",8:"اغسطس",9:"سبتمبر",10:"اكتوبر",11:"نوفمبر",12:"ديسمبر"}
     out = []
@@ -303,8 +316,16 @@ def build_news_text(items):
             lines.append("")
     return "\n".join(lines) if lines else "ما فيه اخبار\n"
 def check_news_alert():
-    news = get_today_news(force_fresh=True)
+    # اول شي من الكاش، اذا فيه خبر قريب نجيب جديد، اذا بعيد نستخدم الكاش
     now = datetime.utcnow() + timedelta(hours=3)
+    news_cached = get_today_news(force_fresh=False)
+    need_fresh = False
+    for dt, title, stars, actual, forecast, previous in news_cached:
+        diff = (dt - now).total_seconds() / 60
+        if -3 <= diff <= 35:
+            need_fresh = True
+            break
+    news = get_today_news(force_fresh=True) if need_fresh else news_cached
     for dt, title, stars, actual, forecast, previous in news:
         diff = (dt - now).total_seconds() / 60
         label = "قوي" if stars == "⭐⭐⭐" else "وسط"
@@ -321,11 +342,8 @@ def check_news_alert():
             send_to_all(f"خلص الخبر يا عائلتي الحلوة 👑❤️\n\n{title} خلص\n\nشفتوا؟ انا قلت لكم انتظروا، عشان احبكم\nالحين السوق بيهدى، تعالوا نحلل مع بعض بهدوء\n\nمحبي معكم دايم ❤️👑")
             sent_today.add(f"news-after-{dt}-{title}")
 def send_weekly_report_to(chat_id):
-    all_n = get_all_news(force_fresh=True)
-    if not all_n:
-        global _ff_cache
-        _ff_cache = {"time": None, "raw": []}
-        all_n = get_all_news(force_fresh=True)
+    # الاسبوعي يستخدم الكاش فقط، ما يطلب جديد وما يمسح القديم
+    all_n = get_all_news(force_fresh=False)
     try: requests.post(f"https://api.telegram.org/bot{BOT_TOKEN}/sendPhoto", json={"chat_id": chat_id, "photo": WEEKLY_PHOTO, "caption": "📊 التقرير الأسبوعي الملكي\nبتوقيت مكة"}, timeout=15)
     except: pass
     time.sleep(1)
@@ -352,11 +370,7 @@ def send_daily_report_to(chat_id):
         months_ar = {1:"يناير",2:"فبراير",3:"مارس",4:"ابريل",5:"مايو",6:"يونيو",7:"يوليو",8:"اغسطس",9:"سبتمبر",10:"اكتوبر",11:"نوفمبر",12:"ديسمبر"}
         day = days_ar.get(now.strftime("%A"), now.strftime("%A"))
         date_str = f"{day} {now.day} {months_ar[now.month]}"
-        all_n = get_all_news(force_fresh=True)
-        if not all_n:
-            global _ff_cache
-            _ff_cache = {"time": None, "raw": []}
-            all_n = get_all_news(force_fresh=True)
+        all_n = get_all_news(force_fresh=False)
         today_list = [x for x in all_n if x["dt"].date() == now.date()][:12]
         if not today_list:
             txt = f"عائلة محبي - التقرير اليومي\n\n{date_str}\nبتوقيت مكة\n----------------\n\nاليوم ما توجد اخبار قوية ولا وسط يا عائلة\n\nالسوق هادي اليوم، حلل وتوكل على ربنا\nلا تستعجل، ولا تتهور\nرزقك مكتوب، وربنا معك\n\nمحبي معكم، وعائلة محبي معكم\n\nانت بعائلة محبي، انت بامان\n@Lovers6777"
