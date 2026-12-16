@@ -28,7 +28,7 @@ active_yesterday = {}
 story_points = {}
 last_seen = {}
 missed_sent = set()
-last_gold_price = {"price": 4339.40}
+last_gold_price = {"price": 3623.00}
 WEEKLY_PHOTO = "AgACAgQAAx0CfOkw8gACCsVrHu7MrW2wJ07o9oGq3zFEeoFzsgACeBFrG-t_-FBJKz6vYjWqLwEAAwIAA3kAAz0E"
 DAILY_PHOTO = WEEKLY_PHOTO
 CHANNEL_LINK = "https://t.me/+mNLq4Ugf-IQ2MjNk"
@@ -395,21 +395,28 @@ def send_photo(chat_id, photo_url, caption, reply_to=None):
     except: pass
 def get_gold_price():
     try:
-        r = requests.get("https://data-asg.goldprice.org/dbXRates/USD", timeout=8)
+        r = requests.get("https://query1.finance.yahoo.com/v8/finance/chart/XAUUSD=X", timeout=5, headers={"User-Agent": "Mozilla/5.0"})
+        p = float(r.json()["chart"]["result"][0]["meta"]["regularMarketPrice"])
+        if 3000 < p < 5000:
+            last_gold_price["price"] = p
+            return p
+    except: pass
+    try:
+        r = requests.get("https://api.gold-api.com/price/XAU", timeout=5)
+        p = float(r.json().get("price", 0))
+        if 3000 < p < 5000:
+            last_gold_price["price"] = p
+            return p
+    except: pass
+    try:
+        r = requests.get("https://data-asg.goldprice.org/dbXRates/USD", timeout=5)
         data = r.json()
         for it in data.get("items", []):
             if it.get("curr") == "XAU":
-                p = float(it["price"]); last_gold_price["price"] = p; return p
-    except: pass
-    try:
-        r = requests.get("https://api.gold-api.com/price/XAU", timeout=8)
-        p = float(r.json().get("price", 0))
-        if p > 0: last_gold_price["price"] = p; return p
-    except: pass
-    try:
-        r = requests.get("https://query1.finance.yahoo.com/v8/finance/chart/GC=F", timeout=8, headers={"User-Agent": "Mozilla/5.0"})
-        p = float(r.json()["chart"]["result"][0]["meta"]["regularMarketPrice"])
-        if p > 0: last_gold_price["price"] = p; return p
+                p = float(it["price"])
+                if 3000 < p < 5000:
+                    last_gold_price["price"] = p
+                    return p
     except: pass
     return last_gold_price["price"]
 def fmt_price(p):
