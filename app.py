@@ -248,14 +248,22 @@ def get_all_news():
     for e in raw_all:
         try:
             country = (e.get("country") or e.get("currency") or "").strip().upper()
-            impact = e.get("impact") or e.get("impactRank") or ""
-            if isinstance(impact, int): impact = "High" if impact >= 3 else "Medium" if impact == 2 else "Low"
-            if impact not in ["High","Medium"]: continue
-            orig = (e.get("title") or "").strip()
+            raw_imp = e.get("impact") or e.get("impactRank") or ""
+            # اصلاح هنا: يقبل High و high و 3
+            if isinstance(raw_imp, int):
+                impact = "High" if raw_imp >= 3 else "Medium" if raw_imp == 2 else "Low"
+            else:
+                imp_s = str(raw_imp).strip().lower()
+                if imp_s in ["high", "3", "h"]: impact = "High"
+                elif imp_s in ["medium", "med", "2", "m"]: impact = "Medium"
+                else: impact = "Low"
+            if impact not in ["High", "Medium"]: continue
+            orig = (e.get("title") or e.get("event") or "").strip()
+            if not orig: continue
             orig_low = orig.lower()
             if country != "USD":
-                if country not in ["GBP","EUR","JPY"]: continue
-                if not any(k in orig_low for k in ["bank rate","refinancing rate","policy rate","press conference","monetary policy","interest rate decision","official bank rate"]): continue
+                if country not in ["GBP", "EUR", "JPY"]: continue
+                if not any(k in orig_low for k in ["bank rate", "refinancing rate", "policy rate", "press conference", "monetary policy", "interest rate decision", "official bank rate"]): continue
             if "_dt_makkah" in e:
                 dt_makkah = e["_dt_makkah"]
             else:
