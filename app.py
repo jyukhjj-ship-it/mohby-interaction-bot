@@ -297,12 +297,12 @@ def check_news_alert():
         if 25 <= diff <= 35 and f"news-{dt}-{title}" not in sent_today:
             send_to_all(f"حبيبي يا عائلة، اسمعوني زين 👑❤️\n\nباقي نص ساعة بس على خبر {label}\n\n{stars} | الخبر: {title}\nالوقت: اليوم الساعة {dt.strftime('%I:%M %p')}\n\nلا تدخلون الحين، انتظروا، انا معكم ❤️\nمحبي معكم 👑")
             sent_today.add(f"news-{dt}-{title}")
-        if 0 <= diff <= 1 and f"news-result-{dt}-{title}" not in sent_today:
+        if -2 <= diff <= 0.5 and f"news-result-{dt}-{title}" not in sent_today:
             if not actual:
                 continue
             sent_today.add(f"news-result-{dt}-{title}")
             res_txt = get_news_result_text(title, actual, forecast, previous)
-            send_to_all(f"👑 نتيجة الخبر - بنفس الدقيقة 👑\n\n{stars} | {title}\n\n{res_txt}\n\nيا عائلة، لا تستعجلون، انتظروا شمعة تأكيد\nمحبي معكم 👑")
+            send_to_all(f"👑 نتيجة الخبر - بنفس الدقيقة 👑\n\n{stars} | {title}\n\n{res_txt}")
         if -15 <= diff <= -5 and f"news-after-{dt}-{title}" not in sent_today:
             send_to_all(f"خلص الخبر يا عائلتي الحلوة 👑❤️\n\n{title} خلص\n\nشفتوا؟ انا قلت لكم انتظروا، عشان احبكم\nالحين السوق بيهدى، تعالوا نحلل مع بعض بهدوء\n\nمحبي معكم دايم ❤️👑")
             sent_today.add(f"news-after-{dt}-{title}")
