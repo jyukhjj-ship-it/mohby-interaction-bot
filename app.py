@@ -205,8 +205,6 @@ def parse_ff_datetime(e):
 def get_all_news(force_fresh=False):
     global _ff_cache
     now_utc = datetime.utcnow()
-    # حماية من الحظر: عادي كل 3 دقايق، و force كل دقيقة بس
-    # اذا الكاش موجود ورجعنا قريب، نستخدم القديم ولا نمسحه
     if _ff_cache["time"] and _ff_cache["raw"]:
         elapsed = (now_utc - _ff_cache["time"]).total_seconds()
         if not force_fresh and elapsed < 180:
@@ -234,7 +232,6 @@ def get_all_news(force_fresh=False):
                         raw_all.append({"country": ev.findtext("country"), "impact": ev.findtext("impact"), "title": ev.findtext("title"), "_dt_makkah": dt_makkah, "actual": ev.findtext("actual"), "forecast": ev.findtext("forecast"), "previous": ev.findtext("previous")})
                     except: continue
             except: pass
-    # مهم: اذا رجع فاضي، لا نمسح القديم، نستخدم القديم
     if raw_all:
         _ff_cache = {"time": now_utc, "raw": raw_all}
         return _parse_news_list(raw_all)
@@ -316,7 +313,6 @@ def build_news_text(items):
             lines.append("")
     return "\n".join(lines) if lines else "ما فيه اخبار\n"
 def check_news_alert():
-    # اول شي من الكاش، اذا فيه خبر قريب نجيب جديد، اذا بعيد نستخدم الكاش
     now = datetime.utcnow() + timedelta(hours=3)
     news_cached = get_today_news(force_fresh=False)
     need_fresh = False
@@ -342,7 +338,6 @@ def check_news_alert():
             send_to_all(f"خلص الخبر يا عائلتي الحلوة 👑❤️\n\n{title} خلص\n\nشفتوا؟ انا قلت لكم انتظروا، عشان احبكم\nالحين السوق بيهدى، تعالوا نحلل مع بعض بهدوء\n\nمحبي معكم دايم ❤️👑")
             sent_today.add(f"news-after-{dt}-{title}")
 def send_weekly_report_to(chat_id):
-    # الاسبوعي يستخدم الكاش فقط، ما يطلب جديد وما يمسح القديم
     all_n = get_all_news(force_fresh=False)
     try: requests.post(f"https://api.telegram.org/bot{BOT_TOKEN}/sendPhoto", json={"chat_id": chat_id, "photo": WEEKLY_PHOTO, "caption": "📊 التقرير الأسبوعي الملكي\nبتوقيت مكة"}, timeout=15)
     except: pass
@@ -770,7 +765,7 @@ def webhook():
             send_daily_report_to(chat_id); return "ok", 200
         if low in ["تحليل", "التحليل", "تحليل الذهب", "تحليل اليوم"]:
             send_msg(chat_id, "جاري التحليل... 👑")
-            check_gold_new(force=True, target_chat=chat_id); return "ok", 200
+            check_gold_smart(force=True, target_chat=chat_id); return "ok", 200
         is_new = username not in members
         if is_new:
             members[username] = {"count": 1}; cnt = 1; msg_count += 1; save_state(); send_msg(chat_id, JOIN_MSG.format(u=username), reply_to=msg_id); return "ok", 200
