@@ -152,8 +152,9 @@ def get_news_result_text(title, actual, forecast, previous):
         return "\n".join(lines) + "\n\n" + res
     return res
 _ff_cache = {"time": None, "raw": []}
+_actuals_cache = {"time": None, "data": {}}
 def parse_ff_datetime(e):
-    for key in ["datetimeUtc", "datetime", "dateTime", "date", "dateUtc"]:
+    for key in ["datetimeUtc", "datetime", "dateTime", "date", "dateUtc", "time"]:
         v = e.get(key)
         if not v: continue
         s = str(v).strip()
@@ -170,6 +171,12 @@ def parse_ff_datetime(e):
             ts = str(tu).strip()
             hh, mm = int(ts.split(":")[0]), int(ts.split(":")[1])
             dt_utc = datetime.combine(d, datetime.min.time().replace(hour=hh, minute=mm)).replace(tzinfo=timezone.utc)
+            return dt_utc.astimezone(MAKKAH_TZ).replace(tzinfo=None)
+        except: pass
+    # showmytrades: ts = unix seconds UTC
+    if e.get("ts"):
+        try:
+            dt_utc = datetime.fromtimestamp(float(e["ts"]), tz=timezone.utc)
             return dt_utc.astimezone(MAKKAH_TZ).replace(tzinfo=None)
         except: pass
     d_raw = e.get("date")
@@ -190,18 +197,56 @@ def parse_ff_datetime(e):
                 return dt_utc.astimezone(MAKKAH_TZ).replace(tzinfo=None)
         except: pass
     return None
+def fetch_showmytrades(days=7):
+    # مصدر بديل فيه actual - ما ينحظر مثل faireconomy
+    try:
+        r = requests.get(f"https://showmytrades.com/api/public/calendar/v1?currency=USD,EUR,GBP,JPY&impact=high,medium&days={days}&format=json", timeout=10, headers={"User-Agent": "Mozilla/5.0"})
+        if r.status_code != 200: return []
+        j = r.json()
+        if isinstance(j, dict):
+            arr = j.get("events") or j.get("data") or j.get("calendar") or []
+        elif isinstance(j, list):
+            arr = j
+        else: return []
+        out = []
+        for e in arr:
+            if not isinstance(e, dict): continue
+            out.append({"country": e.get("currency") or e.get("country") or "", "impact": e.get("impact") or "", "title": e.get("title") or e.get("name") or "", "date": e.get("time") or e.get("date") or "", "ts": e.get("ts"), "actual": e.get("actual") or "", "forecast": e.get("forecast") or "", "previous": e.get("previous") or ""})
+        return out
+    except: return []
+def get_actuals_map():
+    # نجيب الـ actual كل 60 ثانية بس، مو كل 10 ثواني، عشان ما ننحظر
+    global _actuals_cache
+    if _actuals_cache["time"] and (datetime.utcnow() - _actuals_cache["time"]).total_seconds() < 60 and _actuals_cache["data"]:
+        return _actuals_cache["data"]
+    m = {}
+    for e in fetch_showmytrades(days=1):
+        try:
+            dt = parse_ff_datetime(e)
+            if not dt: continue
+            key = (str(e.get("country","")).upper(), " ".join(str(e.get("title","")).lower().split()))
+            m[key] = {"actual": e.get("actual") or "", "forecast": e.get("forecast") or "", "previous": e.get("previous") or "", "dt": dt}
+        except: continue
+    if m: _actuals_cache = {"time": datetime.utcnow(), "data": m}
+    return _actuals_cache["data"] if _actuals_cache["data"] else m
 def get_all_news(force_fresh=False):
     global _ff_cache
-    # الخبر: اذا force_fresh يتجاهل الكاش ويجيب جديد كل 10 ثواني
-    if not force_fresh and _ff_cache["time"] and (datetime.utcnow() - _ff_cache["time"]).total_seconds() < 10 and _ff_cache["raw"]:
+    # الكاش 5 دقايق للتقارير - لا تضرب الموقع كل 10 ثواني
+    if not force_fresh and _ff_cache["time"] and (datetime.utcnow() - _ff_cache["time"]).total_seconds() < 300 and _ff_cache["raw"]:
         raw_all = _ff_cache["raw"]
     else:
         raw_all = []
+        # 1) المصدر الاساسي
         for url in ["https://nfs.faireconomy.media/ff_calendar_thisweek.json", "https://nfs.faireconomy.media/ff_calendar_nextweek.json"]:
             try:
                 r = requests.get(url, timeout=10, headers={"User-Agent": "Mozilla/5.0"})
                 if r.status_code == 200 and isinstance(r.json(), list): raw_all.extend(r.json())
+                # اذا 429 لا تكمل، روح للبديل
+                elif r.status_code == 429: break
             except: pass
+        # 2) اذا فاضي او محظور، البديل
+        if not raw_all:
+            raw_all = fetch_showmytrades(days=7)
         if not raw_all:
             for url in ["https://nfs.faireconomy.media/ff_calendar_thisweek.xml", "https://nfs.faireconomy.media/ff_calendar_nextweek.xml"]:
                 try:
@@ -218,10 +263,14 @@ def get_all_news(force_fresh=False):
                         except: continue
                 except: pass
         if raw_all: _ff_cache = {"time": datetime.utcnow(), "raw": raw_all}
+        else:
+            # اذا كل شي فشل، استخدم الكاش القديم ولا ترجع فاضي
+            if _ff_cache["raw"]: raw_all = _ff_cache["raw"]
     days_ar = {"Monday":"الاثنين","Tuesday":"الثلاثاء","Wednesday":"الاربعاء","Thursday":"الخميس","Friday":"الجمعة","Saturday":"السبت","Sunday":"الاحد"}
     months_ar = {1:"يناير",2:"فبراير",3:"مارس",4:"ابريل",5:"مايو",6:"يونيو",7:"يوليو",8:"اغسطس",9:"سبتمبر",10:"اكتوبر",11:"نوفمبر",12:"ديسمبر"}
     out = []
     seen = set()
+    actuals = get_actuals_map()
     for e in raw_all:
         try:
             country = (e.get("country") or e.get("currency") or "").strip().upper()
@@ -257,7 +306,19 @@ def get_all_news(force_fresh=False):
             time_str = dt_makkah.strftime("%I:%M") + f" {period}"
             title = translate_news(orig, country)
             stars = "⭐⭐⭐" if impact == "High" else "⭐⭐"
-            out.append({"date_str": date_str, "title": title, "time_str": time_str, "stars": stars, "dt": dt_makkah, "country": country, "date_key": str(d_makkah), "actual": e.get("actual") or "", "forecast": e.get("forecast") or e.get("forecastValue") or "", "previous": e.get("previous") or ""})
+            actual = e.get("actual") or ""
+            forecast = e.get("forecast") or e.get("forecastValue") or ""
+            previous = e.get("previous") or ""
+            # ادمج الـ actual من المصدر الثاني اذا الاول ما فيه
+            if not actual:
+                am = actuals.get((country, norm_title))
+                if am:
+                    # تأكد ان الوقت قريب (نفس اليوم)
+                    if am["dt"].date() == dt_makkah.date():
+                        actual = am["actual"]
+                        if not forecast: forecast = am["forecast"]
+                        if not previous: previous = am["previous"]
+            out.append({"date_str": date_str, "title": title, "time_str": time_str, "stars": stars, "dt": dt_makkah, "country": country, "date_key": str(d_makkah), "actual": actual, "forecast": forecast, "previous": previous})
         except: continue
     out.sort(key=lambda x: x["dt"])
     return out
@@ -290,7 +351,8 @@ def build_news_text(items):
             lines.append("")
     return "\n".join(lines) if lines else "ما فيه اخبار\n"
 def check_news_alert():
-    news = get_today_news(force_fresh=True)
+    # الفحص كل 10 ثواني، بس البيانات من الكاش 5 دقايق + actual كل 60 ثانية
+    news = get_today_news(force_fresh=False)
     now = datetime.utcnow() + timedelta(hours=3)
     for dt, title, stars, actual, forecast, previous in news:
         diff = (dt - now).total_seconds() / 60
@@ -298,7 +360,8 @@ def check_news_alert():
         if 25 <= diff <= 35 and f"news-{dt}-{title}" not in sent_today:
             send_to_all(f"حبيبي يا عائلة، اسمعوني زين 👑❤️\n\nباقي نص ساعة بس على خبر {label}\n\n{stars} | الخبر: {title}\nالوقت: اليوم الساعة {dt.strftime('%I:%M %p')}\n\nلا تدخلون الحين، انتظروا، انا معكم ❤️\nمحبي معكم 👑")
             sent_today.add(f"news-{dt}-{title}")
-        if -2 <= diff <= 0.5 and f"news-result-{dt}-{title}" not in sent_today:
+        # نافذة اوسع: من -5 لين +2 عشان الـ actual يوصل متأخر شوي
+        if -5 <= diff <= 2 and f"news-result-{dt}-{title}" not in sent_today:
             if not actual:
                 continue
             sent_today.add(f"news-result-{dt}-{title}")
@@ -308,7 +371,7 @@ def check_news_alert():
             send_to_all(f"خلص الخبر يا عائلتي الحلوة 👑❤️\n\n{title} خلص\n\nشفتوا؟ انا قلت لكم انتظروا، عشان احبكم\nالحين السوق بيهدى، تعالوا نحلل مع بعض بهدوء\n\nمحبي معكم دايم ❤️👑")
             sent_today.add(f"news-after-{dt}-{title}")
 def send_weekly_report_to(chat_id):
-    all_n = get_all_news(force_fresh=True)
+    all_n = get_all_news(force_fresh=False)
     if not all_n:
         global _ff_cache
         _ff_cache = {"time": None, "raw": []}
@@ -343,7 +406,7 @@ def send_daily_report_to(chat_id):
         if not all_n:
             global _ff_cache
             _ff_cache = {"time": None, "raw": []}
-            all_n = get_all_news()
+            all_n = get_all_news(force_fresh=True)
         today_list = [x for x in all_n if x["dt"].date() == now.date()][:12]
         if not today_list:
             txt = f"عائلة محبي - التقرير اليومي\n\n{date_str}\nبتوقيت مكة\n----------------\n\nاليوم ما توجد اخبار قوية ولا وسط يا عائلة\n\nالسوق هادي اليوم، حلل وتوكل على ربنا\nلا تستعجل، ولا تتهور\nرزقك مكتوب، وربنا معك\n\nمحبي معكم، وعائلة محبي معكم\n\nانت بعائلة محبي، انت بامان\n@Lovers6777"
