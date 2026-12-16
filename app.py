@@ -36,6 +36,29 @@ PRIVATE_LINK = "https://t.me/Lovers6777"
 UPSTASH_URL = os.environ.get("UPSTASH_REDIS_REST_URL", "").rstrip("/")
 UPSTASH_TOKEN = os.environ.get("UPSTASH_REDIS_REST_TOKEN", "")
 MAKKAH_TZ = timezone(timedelta(hours=3))
+DAYS_LIST = [
+    "الاثنين",
+    "الثلاثاء",
+    "الاربعاء",
+    "الخميس",
+    "الجمعة",
+    "السبت",
+    "الاحد"
+]
+MONTHS_LIST = [
+    "يناير",
+    "فبراير",
+    "مارس",
+    "ابريل",
+    "مايو",
+    "يونيو",
+    "يوليو",
+    "اغسطس",
+    "سبتمبر",
+    "اكتوبر",
+    "نوفمبر",
+    "ديسمبر"
+]
 def save_state():
     if not UPSTASH_URL or not UPSTASH_TOKEN: return
     try:
@@ -220,8 +243,6 @@ def get_all_news():
                         raw_all.append({"country": ev.findtext("country"), "impact": ev.findtext("impact"), "title": ev.findtext("title"), "_dt_makkah": dt_makkah, "actual": ev.findtext("actual"), "forecast": ev.findtext("forecast"), "previous": ev.findtext("previous")})
                     except: continue
             except: pass
-    days_ar = {"Monday":"الاثنين","Tuesday":"الثلاثاء","Wednesday":"الاربعاء","Thursday":"الخميس","Friday":"الجمعة","Saturday":"السبت","Sunday":"الاحد"}
-    months_ar = {1:"يناير",2:"فبراير",3:"مارس",4:"ابريل",5:"مايو",6:"يونيو",7:"يوليو",8:"اغسطس",9:"سبتمبر",10:"اكتوبر",11:"نوفمبر",12:"ديسمبر"}
     out = []
     seen = set()
     for e in raw_all:
@@ -246,8 +267,8 @@ def get_all_news():
             key = (country, norm_title, str(d_makkah), dt_makkah.strftime("%H:%M"))
             if key in seen: continue
             seen.add(key)
-            day = days_ar.get(d_makkah.strftime("%A"), d_makkah.strftime("%A"))
-            date_str = f"{day} {d_makkah.day} {months_ar[d_makkah.month]}"
+            day = DAYS_LIST[d_makkah.weekday()]
+            date_str = f"{day} {d_makkah.day} {MONTHS_LIST[d_makkah.month - 1]}"
             h = dt_makkah.hour
             period = "صباحا" if h < 12 else "عصرا" if h < 15 else "مساء"
             time_str = dt_makkah.strftime("%I:%M") + f" {period}"
@@ -335,10 +356,8 @@ def send_weekly_report():
 def send_daily_report_to(chat_id):
     try:
         now = datetime.utcnow() + timedelta(hours=3)
-        days_ar = {"Monday":"الاثنين","Tuesday":"الثلاثاء","Wednesday":"الاربعاء","Thursday":"الخميس","Friday":"الجمعة","Saturday":"السبت","Sunday":"الاحد"}
-        months_ar = {1:"يناير",2:"فبراير",3:"مارس",4:"ابريل",5:"مايو",6:"يونيو",7:"يوليو",8:"اغسطس",9:"سبتمبر",10:"اكتوبر",11:"نوفمبر",12:"ديسمبر"}
-        day = days_ar.get(now.strftime("%A"), now.strftime("%A"))
-        date_str = f"{day} {now.day} {months_ar[now.month]}"
+        day = DAYS_LIST[now.weekday()]
+        date_str = f"{day} {now.day} {MONTHS_LIST[now.month - 1]}"
         all_n = get_all_news()
         today_list = [x for x in all_n if x["dt"].date() == now.date()][:12]
         if not today_list:
