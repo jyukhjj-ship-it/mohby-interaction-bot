@@ -249,7 +249,6 @@ def get_all_news():
         try:
             country = (e.get("country") or e.get("currency") or "").strip().upper()
             raw_imp = e.get("impact") or e.get("impactRank") or ""
-            # اصلاح هنا: يقبل High و high و 3
             if isinstance(raw_imp, int):
                 impact = "High" if raw_imp >= 3 else "Medium" if raw_imp == 2 else "Low"
             else:
