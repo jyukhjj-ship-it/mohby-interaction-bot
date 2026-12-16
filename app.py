@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, date, timezone
 import xml.etree.ElementTree as ET
 app = Flask(__name__)
 BOT_TOKEN = os.environ.get("BOT_TOKEN", "")
-CHAT_IDS = [c.strip() for c in os.environ.get("CHAT_ID", "").split(",") if c.strip()]
+CHAT_IDS = list(dict.fromkeys([c.strip() for c in os.environ.get("CHAT_ID", "").split(",") if c.strip()]))
 VOICE_URL = "https://ia801406.us.archive.org/12/items/002_20221103_202211/056.mp3"
 members = {}
 msg_count = 0
@@ -308,6 +308,10 @@ def check_news_alert():
             sent_today.add(f"news-after-{dt}-{title}")
 def send_weekly_report_to(chat_id):
     all_n = get_all_news()
+    if not all_n:
+        global _ff_cache
+        _ff_cache = {"time": None, "raw": []}
+        all_n = get_all_news()
     try: requests.post(f"https://api.telegram.org/bot{BOT_TOKEN}/sendPhoto", json={"chat_id": chat_id, "photo": WEEKLY_PHOTO, "caption": "📊 التقرير الأسبوعي الملكي\nبتوقيت مكة"}, timeout=15)
     except: pass
     time.sleep(1)
@@ -329,6 +333,10 @@ def send_daily_report_to(chat_id):
         day = days_ar.get(now.strftime("%A"), now.strftime("%A"))
         date_str = f"{day} {now.day} {months_ar[now.month]}"
         all_n = get_all_news()
+        if not all_n:
+            global _ff_cache
+            _ff_cache = {"time": None, "raw": []}
+            all_n = get_all_news()
         today_list = [x for x in all_n if x["dt"].date() == now.date()][:12]
         if not today_list:
             txt = f"عائلة محبي - التقرير اليومي\n\n{date_str}\nبتوقيت مكة\n----------------\n\nاليوم ما توجد اخبار قوية ولا وسط يا عائلة\n\nالسوق هادي اليوم، حلل وتوكل على ربنا\nلا تستعجل، ولا تتهور\nرزقك مكتوب، وربنا معك\n\nمحبي معكم، وعائلة محبي معكم\n\nانت بعائلة محبي، انت بامان\n@Lovers6777"
@@ -424,6 +432,7 @@ def fmt_price(p):
     return f"{p:,.2f}"
 last_sent_price = {"price": 0}
 last_sent_trend = {"trend": ""}
+last_analysis_sent = {"time": 0}
 def get_pivot_levels():
     price = get_gold_price()
     return {"price": price, "r2": round(price + 30, 2), "r1": round(price + 15, 2), "s1": round(price - 15, 2), "s2": round(price - 30, 2)}
@@ -442,6 +451,11 @@ def get_trend_txt(price):
     return "عرضي ⚪"
 def check_gold_smart(force=False):
     try:
+        if force:
+            now_ts = time.time()
+            if now_ts - last_analysis_sent["time"] < 120:
+                return
+            last_analysis_sent["time"] = now_ts
         lv = get_pivot_levels()
         price = lv["price"]
         if last_sent_price["price"] == 0:
